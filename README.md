@@ -39,6 +39,15 @@ flet run --android -d -r # on a phone running the Flet app (scan the QR code)
 `-d -r` reloads the app whenever any file under `src/` is saved; without it only
 `main.py` is watched.
 
+To try the app as another role, set `DEMO_ROLE` to `guest`, `member`, `employee` or
+`admin` before running, or add a `DEMO_ROLE=...` line to `src/.env`. It changes the demo
+user's role for that run only; `guest` runs with nobody signed in.
+
+```powershell
+$env:DEMO_ROLE = "employee"; flet run   # PowerShell; clear with Remove-Item Env:DEMO_ROLE
+DEMO_ROLE=employee flet run             # bash / zsh
+```
+
 ## Database (Supabase)
 
 Without configuration the app runs on seeded in-memory data that resets every launch. To use
