@@ -54,6 +54,9 @@ class InMemoryAscentRepository:
     def add(self, ascent: Ascent) -> None:
         self._ascents.append(ascent)
 
+    def list_all(self) -> list[Ascent]:
+        return list(self._ascents)
+
     def list_for_user(self, user_id: str) -> list[Ascent]:
         return [a for a in self._ascents if a.user_id == user_id]
 

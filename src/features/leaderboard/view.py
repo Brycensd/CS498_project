@@ -14,8 +14,7 @@ from . import logic
 def build_view(ctx: AppContext) -> ft.Control:
     # Rebuilt on every tab switch by the shell, so newly logged ascents show up.
     users = ctx.repos.users.list_users()
-    ascents = [a for u in users for a in ctx.repos.ascents.list_for_user(u.id)]
-    tiers = logic.build_leaderboard(users, ascents, ctx.repos.climbs.get_climb)
+    tiers = logic.build_leaderboard(users, ctx.repos.ascents.list_all(), ctx.repos.climbs.get_climb)
     if not tiers:
         return ft.Container(padding=24, content=ft.Text("No ascents logged yet"))
 

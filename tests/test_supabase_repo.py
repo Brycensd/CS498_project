@@ -67,8 +67,10 @@ class FakeQuery:
 class FakeClient:
     def __init__(self, **tables: list[dict]) -> None:
         self.tables = tables
+        self.queries: list[str] = []  # table name of every query, in order
 
     def table(self, name: str) -> FakeQuery:
+        self.queries.append(name)
         return FakeQuery(self.tables.setdefault(name, []))
 
 
@@ -116,6 +118,18 @@ def test_climb_repository_reads_and_converts(client):
     assert repo.get_climb("missing") is None
 
 
+def test_climb_repository_queries_each_table_once(client):
+    repo = SupabaseClimbRepository(client)
+    for _ in range(3):
+        repo.get_gym()
+        repo.list_sections()
+        repo.list_climbs("s1")
+        repo.get_climb("s1c1")
+        repo.get_section("s2")
+
+    assert sorted(client.queries) == ["climbs", "gyms", "sections"]
+
+
 def test_ascents_round_trip(client):
     repo = SupabaseAscentRepository(client)
     when = datetime(2026, 10, 3, 18, 0, tzinfo=UTC)
@@ -125,6 +139,7 @@ def test_ascents_round_trip(client):
 
     assert repo.list_for_user(DEMO_USER_ID) == [ascent]
     assert [a.id for a in repo.list_for_climb("s1c1")] == ["a1", "a2"]
+    assert [a.id for a in repo.list_all()] == ["a1", "a2"]
 
 
 def test_comments_oldest_first(client):

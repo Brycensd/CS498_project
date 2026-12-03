@@ -99,31 +99,50 @@ def _to_news_post(row: Row) -> NewsPost:
 
 
 class SupabaseClimbRepository:
+    """The gym, sections and climbs, loaded once on first use and then served from memory.
+
+    The app never edits them, and features look climbs up one at a time (e.g. once per
+    ascent), so a request per lookup would be slow. Changes made in the Supabase dashboard
+    show up after the app restarts.
+    """
+
     def __init__(self, client: Client) -> None:
         self._client = client
+        self._gym: Gym | None = None
+        self._sections: dict[str, Section] = {}
+        self._climbs: dict[str, Climb] = {}
+
+    def _load(self) -> None:
+        if self._gym is not None:
+            return
+        # The app serves one gym; take the first row.
+        gym = self._client.table("gyms").select("*").limit(1).execute().data[0]
+        sections = self._client.table("sections").select("*").order("number").execute().data
+        climbs = self._client.table("climbs").select("*").order("id").execute().data
+        self._sections = {r["id"]: _to_section(r) for r in sections}
+        self._climbs = {r["id"]: _to_climb(r) for r in climbs}
+        self._gym = Gym(id=gym["id"], name=gym["name"])
 
     def get_gym(self) -> Gym:
-        # The app serves one gym; take the first row.
-        row = self._client.table("gyms").select("*").limit(1).execute().data[0]
-        return Gym(id=row["id"], name=row["name"])
+        self._load()
+        return self._gym
 
     def list_sections(self) -> list[Section]:
-        rows = self._client.table("sections").select("*").order("number").execute().data
-        return [_to_section(r) for r in rows]
+        self._load()
+        return list(self._sections.values())
 
     def get_section(self, section_id: str) -> Section | None:
-        rows = self._client.table("sections").select("*").eq("id", section_id).execute().data
-        return _to_section(rows[0]) if rows else None
+        self._load()
+        return self._sections.get(section_id)
 
     def list_climbs(self, section_id: str | None = None) -> list[Climb]:
-        query = self._client.table("climbs").select("*")
-        if section_id is not None:
-            query = query.eq("section_id", section_id)
-        return [_to_climb(r) for r in query.order("id").execute().data]
+        self._load()
+        climbs = self._climbs.values()
+        return [c for c in climbs if section_id is None or c.section_id == section_id]
 
     def get_climb(self, climb_id: str) -> Climb | None:
-        rows = self._client.table("climbs").select("*").eq("id", climb_id).execute().data
-        return _to_climb(rows[0]) if rows else None
+        self._load()
+        return self._climbs.get(climb_id)
 
 
 class SupabaseAscentRepository:
@@ -132,6 +151,10 @@ class SupabaseAscentRepository:
 
     def add(self, ascent: Ascent) -> None:
         self._client.table("ascents").insert(_from_ascent(ascent)).execute()
+
+    def list_all(self) -> list[Ascent]:
+        rows = self._client.table("ascents").select("*").order("climbed_at").execute().data
+        return [_to_ascent(r) for r in rows]
 
     def list_for_user(self, user_id: str) -> list[Ascent]:
         return self._list("user_id", user_id)
