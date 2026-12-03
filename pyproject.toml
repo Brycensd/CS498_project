@@ -6,14 +6,18 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "flet>=1.0,<2",
+    "supabase>=2.10,<3",
+    "python-dotenv>=1.0",
 ]
 
 # Install with: python -m pip install --group dev   (needs pip >= 25.1)
 [dependency-groups]
-# What CI needs: the flet runtime (repeated from [project] because pip installs groups
-# without the project itself), pytest and ruff.
+# What CI needs: the runtime dependencies (repeated from [project] because pip installs
+# groups without the project itself), pytest and ruff.
 test = [
     "flet>=1.0,<2",
+    "supabase>=2.10,<3",
+    "python-dotenv>=1.0",
     "pytest>=8",
     "ruff>=0.6",
 ]
@@ -44,3 +48,6 @@ company = "CS498 Team"
 
 [tool.flet.app]
 path = "src"
+# Package src/.env (hidden files are left out by default) so the APK has the Supabase
+# URL and anon key. It is git-ignored; see src/.env.example.
+include = [".env"]

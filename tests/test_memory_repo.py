@@ -56,6 +56,7 @@ def test_ascents_filter_by_user_and_climb():
 
     assert [a.id for a in ascents.list_for_user(DEMO_USER_ID)] == ["a1"]
     assert [a.id for a in ascents.list_for_climb("s1c1")] == ["a1", "a2"]
+    assert [a.id for a in ascents.list_all()] == ["a1", "a2"]
 
 
 def test_demo_user_starts_with_sends_of_real_climbs():

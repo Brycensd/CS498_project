@@ -40,15 +40,27 @@ flet run --android -d -r # on a phone running the Flet app (scan the QR code)
 `main.py` is watched.
 
 To try the app as another role, set `DEMO_ROLE` to `guest`, `member`, `employee` or
-`admin` before running. It changes the demo user's role for that run only; `guest` runs
-with nobody signed in.
+`admin` before running, or add a `DEMO_ROLE=...` line to `src/.env`. It changes the demo
+user's role for that run only; `guest` runs with nobody signed in.
 
 ```powershell
 $env:DEMO_ROLE = "employee"; flet run   # PowerShell; clear with Remove-Item Env:DEMO_ROLE
 DEMO_ROLE=employee flet run             # bash / zsh
 ```
 
-The app has no persistent storage yet: every launch starts from the seeded in-memory data.
+## Database (Supabase)
+
+Without configuration the app runs on seeded in-memory data that resets every launch. To use
+the team's Supabase database instead, copy `src/.env.example` to `src/.env` and fill in the
+project URL and the **anon / publishable** key (Supabase dashboard: Project Settings -> API).
+The log then says `Using Supabase at ...`. `src/.env` is git-ignored; never commit keys, and
+never use the `service_role` key in the app.
+
+`flet build apk` packages `src/.env` into the APK, so the phone app uses the same database.
+Build without that file and the APK runs on the in-memory seed.
+
+To set up a new Supabase project, run `supabase/migrations/*.sql` and then
+`supabase/seed.sql` in its SQL editor.
 
 ## Test and lint
 
