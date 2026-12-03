@@ -17,7 +17,7 @@ src/
     memory_repo.py        in-memory implementation, seeded with 4 sections, a demo user,
                           their sends and one news post
     supabase_repo.py      Supabase implementation; app.py uses it when SUPABASE_URL and
-                          SUPABASE_KEY are set (env or .env), else the in-memory seed
+                          SUPABASE_KEY are set (env or src/.env), else the in-memory seed
     events.py             EventBus (publish/subscribe by event type)
     navigation.py         Navigator: push/pop full-screen detail views
     context.py            AppContext handed to every feature
@@ -149,6 +149,6 @@ app.
    and the sections feature, which subscribes in its `setup` hook, opens the page.
 3. **Tab bar on detail screens** - currently hidden (full-screen detail). Keep?
 4. **Data backend** - Supabase (schema in `supabase/migrations/`). Still open: the access
-   rules let any client with the anon key write until Supabase Auth replaces the demo user,
-   and Android builds need the URL and key built in, since there is no `.env` on a phone.
+   rules let any client with the anon key write until Supabase Auth replaces the demo user.
+   `flet build` packages `src/.env`, so an APK talks to whichever project that file names.
 5. **Python version** - the team should all use the same local version (3.12 recommended).

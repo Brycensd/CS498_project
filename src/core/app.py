@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+from pathlib import Path
 
 import flet as ft
 from dotenv import load_dotenv
@@ -18,12 +19,16 @@ from core.shell import AppShell
 
 APP_TITLE = "Climbing Gym"
 
+# src/.env: next to main.py, so `flet build` can package it into the APK (see the include
+# under [tool.flet.app] in pyproject.toml) and the app finds it on any device.
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+
 log = logging.getLogger(__name__)
 
 
 def load_repositories() -> Repositories:
-    """Supabase when SUPABASE_URL and SUPABASE_KEY are set (env or .env), else the seed."""
-    load_dotenv()
+    """Supabase when SUPABASE_URL and SUPABASE_KEY are set (env or src/.env), else the seed."""
+    load_dotenv(ENV_FILE)
     url, key = os.environ.get("SUPABASE_URL"), os.environ.get("SUPABASE_KEY")
     if url and key:
         # Imported here so the in-memory path never needs the supabase package.

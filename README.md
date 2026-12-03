@@ -42,10 +42,13 @@ flet run --android -d -r # on a phone running the Flet app (scan the QR code)
 ## Database (Supabase)
 
 Without configuration the app runs on seeded in-memory data that resets every launch. To use
-the team's Supabase database instead, copy `.env.example` to `.env` and fill in the project
-URL and the **anon / publishable** key (Supabase dashboard: Project Settings -> API). The log
-then says `Using Supabase at ...`. `.env` is git-ignored; never commit keys, and never use
-the `service_role` key in the app.
+the team's Supabase database instead, copy `src/.env.example` to `src/.env` and fill in the
+project URL and the **anon / publishable** key (Supabase dashboard: Project Settings -> API).
+The log then says `Using Supabase at ...`. `src/.env` is git-ignored; never commit keys, and
+never use the `service_role` key in the app.
+
+`flet build apk` packages `src/.env` into the APK, so the phone app uses the same database.
+Build without that file and the APK runs on the in-memory seed.
 
 To set up a new Supabase project, run `supabase/migrations/*.sql` and then
 `supabase/seed.sql` in its SQL editor.

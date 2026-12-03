@@ -157,7 +157,7 @@ def test_news_newest_first_with_event_day(client):
 
 
 def test_load_repositories_falls_back_to_seed_without_credentials(monkeypatch):
-    monkeypatch.setattr(app, "load_dotenv", lambda: None)
+    monkeypatch.setattr(app, "load_dotenv", lambda _path: None)
     monkeypatch.delenv("SUPABASE_URL", raising=False)
     monkeypatch.delenv("SUPABASE_KEY", raising=False)
 

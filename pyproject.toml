@@ -48,3 +48,6 @@ company = "CS498 Team"
 
 [tool.flet.app]
 path = "src"
+# Package src/.env (hidden files are left out by default) so the APK has the Supabase
+# URL and anon key. It is git-ignored; see src/.env.example.
+include = [".env"]
