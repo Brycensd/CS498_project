@@ -109,6 +109,12 @@ class ProfileScreen:
 
         self.top_send = ft.Column(spacing=0)
         self.history = ft.Column(spacing=0)
+        self.sign_out_button = ft.OutlinedButton(
+            "Sign out",
+            icon=ft.Icons.LOGOUT,
+            visible=self.is_me,
+            on_click=lambda _e: self.sign_out(),
+        )
         self.control = ft.ListView(
             expand=True,
             padding=16,
@@ -121,6 +127,7 @@ class ProfileScreen:
                 log_form,
                 heading("Sends"),
                 self.history,
+                self.sign_out_button,
             ],
         )
         self.refresh()
@@ -177,6 +184,12 @@ class ProfileScreen:
     def stop_editing(self) -> None:
         self.edit_form.visible = False
         self.refresh()
+
+    def sign_out(self) -> None:
+        self._ctx.auth.sign_out()
+        self._ctx.nav.pop()
+        self._ctx.set_user(None)  # the shell goes back to Home as a guest
+        self._ctx.show_message("Signed out")
 
     def save(self) -> None:
         try:

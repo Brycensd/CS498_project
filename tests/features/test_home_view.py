@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import flet as ft
 
-from core.events import ProfileRequested, ProfileUpdated
+from core.events import ProfileRequested, ProfileUpdated, SignInRequested
 from core.memory_repo import DEMO_USER_ID, InMemoryNewsRepository
 from core.models import User
 from features.home import view
@@ -75,6 +75,13 @@ def test_no_news_shows_message(ctx):
     assert texts(view.build_view(ctx))[-1] == "No news yet"
 
 
-def test_no_signed_in_user_shows_only_news(ctx):
+def test_guest_sees_a_sign_in_button_above_the_news(ctx):
+    requests = []
+    ctx.events.subscribe(SignInRequested, requests.append)
     ctx.current_user = None
-    assert view.build_view(ctx).controls[0].value == "News"
+
+    header, news_heading = view.build_view(ctx).controls[:2]
+    assert "Welcome!" in texts(header)
+    assert news_heading.value == "News"
+    header.controls[-1].on_click(None)  # Sign in
+    assert requests == [SignInRequested()]
