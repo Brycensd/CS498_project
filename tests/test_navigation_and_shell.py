@@ -185,3 +185,48 @@ def test_tab_with_min_role_is_shown_only_to_that_role_and_higher(ctx, role, tabs
 
     assert [d.label for d in page.views[0].navigation_bar.destinations] == tabs
     assert set_up == ["staff"]  # set up for everyone, like a feature without a tab
+
+
+def test_signing_in_or_out_rebuilds_the_tabs_from_the_first_one(ctx):
+    builds = []
+    page = FakePage()
+    shell = AppShell(
+        page,
+        ctx,
+        [
+            feature("a", build=lambda c: builds.append(c.current_user) or ft.Text("a")),
+            feature("b"),
+        ],
+    )
+    shell.mount()
+    shell.show_tab(1)
+    updates = page.updates
+
+    ctx.set_user(None)
+
+    assert builds == [ctx.repos.users.get("u1"), None]  # rebuilt as a guest
+    assert page.views[0].navigation_bar.selected_index == 0
+    assert page.updates == updates + 1
+
+
+def test_staff_tab_follows_who_is_signed_in(ctx):
+    staff = Feature(
+        id="staff",
+        title="Staff",
+        icon=ft.Icons.STAR,
+        build_view=lambda _ctx: ft.Text("staff"),
+        min_role=Role.EMPLOYEE,
+    )
+    employee = replace(ctx.current_user, role=Role.EMPLOYEE)
+    ctx.current_user = None
+    page = FakePage()
+    AppShell(page, ctx, [feature("a"), feature("b"), staff]).mount()
+
+    def tabs():
+        return [d.label for d in page.views[0].navigation_bar.destinations]
+
+    assert tabs() == ["A", "B"]
+    ctx.set_user(employee)
+    assert tabs() == ["A", "B", "Staff"]
+    ctx.set_user(None)
+    assert tabs() == ["A", "B"]

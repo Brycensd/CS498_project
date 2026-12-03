@@ -39,9 +39,10 @@ flet run --android -d -r # on a phone running the Flet app (scan the QR code)
 `-d -r` reloads the app whenever any file under `src/` is saved; without it only
 `main.py` is watched.
 
-To try the app as another role, set `DEMO_ROLE` to `guest`, `member`, `employee` or
-`admin` before running, or add a `DEMO_ROLE=...` line to `src/.env`. It changes the demo
-user's role for that run only; `guest` runs with nobody signed in.
+To try the in-memory app as another role, set `DEMO_ROLE` to `guest`, `member`, `employee`
+or `admin` before running, or add a `DEMO_ROLE=...` line to `src/.env`. It changes the demo
+user's role for that run only; `guest` runs with nobody signed in. On Supabase it is
+ignored: your role is your account's (see Accounts below).
 
 ```powershell
 $env:DEMO_ROLE = "employee"; flet run   # PowerShell; clear with Remove-Item Env:DEMO_ROLE
@@ -61,6 +62,24 @@ Build without that file and the APK runs on the in-memory seed.
 
 To set up a new Supabase project, run `supabase/migrations/*.sql` and then
 `supabase/seed.sql` in its SQL editor.
+
+### Accounts
+
+On Supabase, people sign in with an app account (email and password), made with
+**Sign in → Create account** on the home page; nobody needs a Supabase account. New
+accounts are members. Without signing in you are a guest and can only browse.
+
+- Email confirmation: turn off **Confirm email** under Authentication → Sign In / Providers
+  in the dashboard, or new accounts must click an emailed link first (the free plan only
+  sends a few such emails an hour).
+- Make someone an employee or admin: Table Editor → `app_users`, find their row (the
+  `display_name` they chose) and change `role`. They see the change after signing in again.
+- The sign-in is saved on the device (`~/.climbing-gym/session.json` on a computer), so
+  the app remembers you until you sign out from your profile.
+
+The database only lets you write as yourself (your ascents, comments and profile); see
+`supabase/migrations/20261205000000_accounts.sql`. The seeded climbers (Daniel Woods and
+the others) have no accounts; they stay as sample data for the leaderboard.
 
 ## Test and lint
 

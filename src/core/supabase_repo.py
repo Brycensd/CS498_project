@@ -1,17 +1,25 @@
-"""Supabase-backed repositories.
+"""Supabase-backed repositories and accounts.
 
 Each repository reads and writes one table of the schema in supabase/migrations/. Rows come
 back as dicts; the _to_*/_from_* functions convert them to and from the models, so features
-see exactly the same objects as with the in-memory repositories.
+see exactly the same objects as with the in-memory repositories. SupabaseAuth (at the end)
+signs people in with Supabase Auth.
 """
 
 from __future__ import annotations
 
+import json
+import logging
 from datetime import date, datetime
+from pathlib import Path
 from typing import Any
 
 from supabase import Client, create_client
+from supabase.lib.client_options import SyncClientOptions
+from supabase_auth import SyncSupportedStorage
+from supabase_auth.errors import AuthError as SupabaseAuthError
 
+from core.auth import MIN_PASSWORD_LENGTH, AuthError, check_sign_up
 from core.models import (
     Ascent,
     AscentStyle,
@@ -27,6 +35,8 @@ from core.models import (
 from core.repositories import Repositories
 
 Row = dict[str, Any]
+
+log = logging.getLogger(__name__)
 
 
 def _to_section(row: Row) -> Section:
@@ -283,13 +293,113 @@ class SupabaseNewsRepository:
         return [_to_news_post(r) for r in rows]
 
 
-def supabase_repositories(url: str, key: str) -> Repositories:
-    """Repositories backed by the Supabase project at url, using its anon (public) key."""
-    client = create_client(url, key)
-    return Repositories(
+class FileSessionStorage(SyncSupportedStorage):
+    """Keeps the signed-in session in a JSON file so a sign-in survives restarts."""
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+
+    def _read(self) -> dict[str, str]:
+        try:
+            return json.loads(self._path.read_text())
+        except (OSError, ValueError):
+            return {}
+
+    def _write(self, items: dict[str, str]) -> None:
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        self._path.write_text(json.dumps(items))
+
+    def get_item(self, key: str) -> str | None:
+        return self._read().get(key)
+
+    def set_item(self, key: str, value: str) -> None:
+        self._write(self._read() | {key: value})
+
+    def remove_item(self, key: str) -> None:
+        items = self._read()
+        if items.pop(key, None) is not None:
+            self._write(items)
+
+
+# Supabase Auth error codes -> messages for the sign-in screen. Others show Supabase's text.
+_AUTH_MESSAGES = {
+    "invalid_credentials": "Wrong email or password",
+    "email_not_confirmed": "Confirm your email address first (check your inbox)",
+    "user_already_exists": "An account with this email already exists",
+    "email_address_invalid": "Enter a valid email address",
+    "weak_password": f"Password must be at least {MIN_PASSWORD_LENGTH} characters",
+    "over_email_send_rate_limit": "Too many sign-ups right now; try again later",
+    "signup_disabled": "New accounts are turned off for this app",
+}
+
+
+def _auth_error(err: SupabaseAuthError) -> AuthError:
+    return AuthError(_AUTH_MESSAGES.get(err.code or "", str(err)))
+
+
+class SupabaseAuth:
+    """Supabase Auth accounts. Signing in makes every table request run as that user, so
+    the database's row level security can check who is asking.
+
+    Each account's id is also its app_users id: a trigger in the database creates the
+    member profile when the account is made (see supabase/migrations/).
+    """
+
+    def __init__(self, client: Client) -> None:
+        self._client = client
+        try:
+            # Picks up a session saved by an earlier run, refreshing it if it expired.
+            client.auth.initialize_from_storage()
+        except Exception:
+            log.warning("Could not restore the saved sign-in; starting signed out", exc_info=True)
+
+    def current_user_id(self) -> str | None:
+        try:
+            session = self._client.auth.get_session()
+        except Exception:
+            log.warning("Could not check the saved sign-in", exc_info=True)
+            return None
+        return session.user.id if session else None
+
+    def sign_in(self, email: str, password: str) -> str:
+        try:
+            response = self._client.auth.sign_in_with_password(
+                {"email": email.strip(), "password": password}
+            )
+        except SupabaseAuthError as err:
+            raise _auth_error(err) from err
+        return response.user.id
+
+    def sign_up(self, email: str, password: str, display_name: str) -> str | None:
+        email, name = check_sign_up(email, password, display_name)
+        try:
+            response = self._client.auth.sign_up(
+                {"email": email, "password": password, "options": {"data": {"display_name": name}}}
+            )
+        except SupabaseAuthError as err:
+            raise _auth_error(err) from err
+        # No session means the project requires email confirmation before signing in.
+        return response.user.id if response.session and response.user else None
+
+    def sign_out(self) -> None:
+        try:
+            self._client.auth.sign_out()
+        except SupabaseAuthError:
+            # The session is cleared locally even if telling the server fails.
+            log.warning("Sign-out request failed", exc_info=True)
+
+
+def supabase_backend(url: str, key: str, session_file: Path) -> tuple[Repositories, SupabaseAuth]:
+    """Repositories and accounts for the Supabase project at url, using its anon (public) key.
+
+    Both share one client, so table requests run as whoever is signed in.
+    """
+    client = create_client(url, key, SyncClientOptions(storage=FileSessionStorage(session_file)))
+    repos = Repositories(
         climbs=SupabaseClimbRepository(client),
         ascents=SupabaseAscentRepository(client),
         comments=SupabaseCommentRepository(client),
         users=SupabaseUserRepository(client),
         news=SupabaseNewsRepository(client),
     )
+    return repos, SupabaseAuth(client)

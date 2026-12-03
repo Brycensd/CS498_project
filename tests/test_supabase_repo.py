@@ -181,14 +181,17 @@ def test_news_newest_first_with_event_day(client):
     assert posts[1].event_on is None
 
 
-def test_load_repositories_falls_back_to_seed_without_credentials(monkeypatch):
+def test_load_backend_falls_back_to_seed_signed_in_as_the_demo_user(monkeypatch):
     monkeypatch.setattr(app, "load_dotenv", lambda _path: None)
     monkeypatch.delenv("SUPABASE_URL", raising=False)
     monkeypatch.delenv("SUPABASE_KEY", raising=False)
 
-    repos = app.load_repositories()
+    monkeypatch.delenv("DEMO_ROLE", raising=False)
 
-    assert repos.users.get(DEMO_USER_ID) is not None
+    repos, auth, user = app.load_backend()
+
+    assert user == repos.users.get(DEMO_USER_ID)
+    assert auth.current_user_id() == DEMO_USER_ID
 
 
 def test_added_climb_is_saved_and_listed_without_reloading(client):

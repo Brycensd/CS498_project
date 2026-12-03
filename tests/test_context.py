@@ -1,3 +1,4 @@
+from core.auth import InMemoryAuth
 from core.context import AppContext
 from core.events import EventBus
 from core.memory_repo import seed_repositories
@@ -6,7 +7,10 @@ from core.navigation import RecordingNavigator
 
 
 def test_role_is_guest_without_a_user():
-    ctx = AppContext(repos=seed_repositories(), events=EventBus(), nav=RecordingNavigator())
+    repos = seed_repositories()
+    ctx = AppContext(
+        repos=repos, events=EventBus(), nav=RecordingNavigator(), auth=InMemoryAuth(repos.users.add)
+    )
 
     assert ctx.role is Role.GUEST
 

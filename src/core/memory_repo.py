@@ -104,6 +104,10 @@ class InMemoryUserRepository:
             raise KeyError(user.id)
         self._users[user.id] = user
 
+    def add(self, user: User) -> None:
+        """Store a new profile. In-memory only: on Supabase, sign-up creates it."""
+        self._users[user.id] = user
+
 
 class InMemoryNewsRepository:
     def __init__(self, posts: list[NewsPost]) -> None:

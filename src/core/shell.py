@@ -7,6 +7,7 @@ import logging
 import flet as ft
 
 from core.context import AppContext
+from core.events import CurrentUserChanged
 from core.feature import Feature
 from core.navigation import ROOT_ROUTE
 from core.registry import LoadError
@@ -61,9 +62,9 @@ class AppShell:
         self._page = page
         self._ctx = ctx
         # Every feature is set up; only those with show_tab and a role the user has get a
-        # tab. The role is fixed for the app's lifetime, so this is decided once.
+        # tab, decided again whenever someone signs in or out.
         self._all_features = features
-        self._features = [f for f in features if f.show_tab and ctx.role.at_least(f.min_role)]
+        self._features: list[Feature] = []
         self._load_errors = load_errors or []
         self._body = ft.Container(expand=True)
 
@@ -75,9 +76,19 @@ class AppShell:
 
         for feature in self._all_features:
             run_feature_setup(feature, self._ctx)
+        self._ctx.events.subscribe(CurrentUserChanged, lambda _event: self._on_user_changed())
 
+        self._build_tabs()
+        self._page.update()
+
+    def _build_tabs(self) -> None:
+        """Make the tabs for the current user and open the first one."""
+        role = self._ctx.role
+        self._features = [f for f in self._all_features if f.show_tab and role.at_least(f.min_role)]
+        root = self._page.views[0]
         # Flutter's NavigationBar needs at least 2 destinations, so with a single
         # feature we skip the bar and let that feature fill the page.
+        root.navigation_bar = None
         if len(self._features) >= 2:
             root.navigation_bar = ft.NavigationBar(
                 selected_index=0,
@@ -92,6 +103,10 @@ class AppShell:
         else:
             details = "\n".join(f"{e.module}: {e.message}" for e in self._load_errors)
             self._body.content = error_panel("No features installed", details)
+
+    def _on_user_changed(self) -> None:
+        # Back to the first tab, rebuilt for the new user (the tabs may differ by role).
+        self._build_tabs()
         self._page.update()
 
     def show_tab(self, index: int) -> None:
