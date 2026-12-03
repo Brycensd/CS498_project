@@ -157,7 +157,7 @@ app.
    feature's View Section button already works this way: it publishes `SectionRequested`,
    and the sections feature, which subscribes in its `setup` hook, opens the page.
 3. **Tab bar on detail screens** - currently hidden (full-screen detail). Keep?
-4. **Data backend** - Supabase (schema in `supabase/migrations/`). Still open: the access
-   rules let any client with the anon key write until Supabase Auth replaces the demo user.
+4. **Data backend** - Supabase (schema in `supabase/migrations/`). Writes need a signed-in
+   account: your own ascents, comments and profile, and climbs only as an employee or admin.
    `flet build` packages `src/.env`, so an APK talks to whichever project that file names.
 5. **Python version** - the team should all use the same local version (3.12 recommended).
