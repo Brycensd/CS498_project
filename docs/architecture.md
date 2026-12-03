@@ -69,6 +69,7 @@ Features never import other features.
 | `events`       | `EventBus` for cross-feature notifications                              |
 | `nav`          | `Navigator.push(title, control)` / `pop()` for drill-down screens       |
 | `current_user` | the signed-in `User` (a seeded demo user for now)                       |
+| `role`         | `current_user.role`, or `Role.GUEST` with no user. Check with `at_least` |
 | `page`         | the `ft.Page`, or `None` in tests. Prefer `ctx.show_message()` over it. |
 
 ## Models

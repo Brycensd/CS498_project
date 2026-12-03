@@ -126,6 +126,23 @@ class Comment:
     created_at: datetime
 
 
+class Role(StrEnum):
+    """What a person may do in the app, from fewest to most permissions.
+
+    Each role can do everything the roles before it can, so check permissions with
+    at_least() rather than comparing for one exact role.
+    """
+
+    GUEST = "guest"  # no profile; never stored on a User
+    MEMBER = "member"  # a regular climber
+    EMPLOYEE = "employee"  # gym staff: manage climbs
+    ADMIN = "admin"  # the app's developers
+
+    def at_least(self, other: Role) -> bool:
+        members = list(Role)
+        return members.index(self) >= members.index(other)
+
+
 @dataclass(frozen=True, slots=True)
 class User:
     id: str
@@ -135,6 +152,8 @@ class User:
     avatar: str | None = None
     # Short "about me" text shown on the profile page. Empty means no bio.
     bio: str = ""
+    # Only MEMBER, EMPLOYEE or ADMIN; someone without a User is a guest.
+    role: Role = Role.MEMBER
 
 
 @dataclass(frozen=True, slots=True)
