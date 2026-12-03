@@ -14,7 +14,7 @@ import pytest
 
 from core import app
 from core.memory_repo import DEMO_USER_ID
-from core.models import Ascent, AscentStyle, Comment, TagColor
+from core.models import Ascent, AscentStyle, Comment, Role, TagColor
 from core.supabase_repo import (
     SupabaseAscentRepository,
     SupabaseClimbRepository,
@@ -95,7 +95,8 @@ def client() -> FakeClient:
         ],
         climbs=[_climb("s1c2", "s1", 3, "White"), _climb("s1c1", "s1", 0, "Red"),
                 _climb("s2c1", "s2", 8, "Pink")],
-        app_users=[{"id": "u1", "display_name": "Daniel", "avatar": None, "bio": ""}],
+        app_users=[{"id": "u1", "display_name": "Daniel", "avatar": None, "bio": "",
+                    "role": "employee"}],
         news_posts=[
             {"id": "n1", "title": "Old", "body": "", "posted_at": "2026-10-01T09:00:00+00:00",
              "event_on": None},
@@ -158,9 +159,17 @@ def test_user_update(client):
     repo.update(replace(user, bio="Crimper"))
 
     assert repo.get("u1").bio == "Crimper"
+    assert repo.get("u1").role is Role.EMPLOYEE
     assert [u.id for u in repo.list_users()] == ["u1"]
     with pytest.raises(KeyError):
         repo.update(replace(user, id="missing"))
+
+
+def test_user_update_never_changes_role(client):
+    repo = SupabaseUserRepository(client)
+    repo.update(replace(repo.get("u1"), role=Role.ADMIN))
+
+    assert client.tables["app_users"][0]["role"] == "employee"
 
 
 def test_news_newest_first_with_event_day(client):

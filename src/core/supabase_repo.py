@@ -12,7 +12,18 @@ from typing import Any
 
 from supabase import Client, create_client
 
-from core.models import Ascent, AscentStyle, Climb, Comment, Gym, NewsPost, Section, TagColor, User
+from core.models import (
+    Ascent,
+    AscentStyle,
+    Climb,
+    Comment,
+    Gym,
+    NewsPost,
+    Role,
+    Section,
+    TagColor,
+    User,
+)
 from core.repositories import Repositories
 
 Row = dict[str, Any]
@@ -85,6 +96,7 @@ def _to_user(row: Row) -> User:
         display_name=row["display_name"],
         avatar=row["avatar"],
         bio=row["bio"],
+        role=Role(row["role"]),
     )
 
 
@@ -205,6 +217,8 @@ class SupabaseUserRepository:
         return [_to_user(r) for r in self._client.table("app_users").select("*").execute().data]
 
     def update(self, user: User) -> None:
+        # Never sends role: the database lets the app edit only the profile fields, so
+        # nobody can promote themselves. Roles are changed in the Supabase dashboard.
         rows = (
             self._client.table("app_users")
             .update({"display_name": user.display_name, "avatar": user.avatar, "bio": user.bio})
