@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import flet as ft
@@ -34,3 +35,35 @@ class AppContext:
             # its automatic update after the event handler. Update the whole page so changes
             # the handler made before showing the message are still sent.
             self.page.update()
+
+    def confirm(
+        self, title: str, text: str, confirm_label: str, on_confirm: Callable[[], None]
+    ) -> ft.AlertDialog:
+        """Ask before doing something; on_confirm runs only if confirm_label is tapped.
+
+        Returns the dialog. Without a page (tests) it is not shown, but its buttons work, so
+        a test can tap dialog.actions[0] (cancel) or dialog.actions[1] (confirm).
+        """
+
+        def close(confirmed: bool) -> None:
+            if self.page is not None:
+                self.page.pop_dialog()
+            if confirmed:
+                on_confirm()
+            if self.page is not None:
+                # pop_dialog updates only the dialog, which makes Flet skip its automatic
+                # update; send what on_confirm changed.
+                self.page.update()
+
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text(title),
+            content=ft.Text(text),
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _e: close(False)),
+                ft.TextButton(confirm_label, on_click=lambda _e: close(True)),
+            ],
+        )
+        if self.page is not None:
+            self.page.show_dialog(dialog)
+        return dialog

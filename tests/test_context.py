@@ -17,3 +17,14 @@ def test_role_comes_from_the_current_user(ctx):
     ctx.current_user = User(id="e", display_name="Staff", role=Role.EMPLOYEE)
 
     assert ctx.role is Role.EMPLOYEE
+
+
+def test_confirm_runs_the_action_only_when_confirmed(ctx):
+    done = []
+    dialog = ctx.confirm("Archive?", "It leaves the wall.", "Archive", lambda: done.append(1))
+
+    assert [b.content for b in dialog.actions] == ["Cancel", "Archive"]
+    dialog.actions[0].on_click(None)  # Cancel
+    assert done == []
+    dialog.actions[1].on_click(None)  # Archive
+    assert done == [1]
