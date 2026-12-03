@@ -39,7 +39,16 @@ flet run --android -d -r # on a phone running the Flet app (scan the QR code)
 `-d -r` reloads the app whenever any file under `src/` is saved; without it only
 `main.py` is watched.
 
-The app has no persistent storage yet: every launch starts from the seeded in-memory data.
+## Database (Supabase)
+
+Without configuration the app runs on seeded in-memory data that resets every launch. To use
+the team's Supabase database instead, copy `.env.example` to `.env` and fill in the project
+URL and the **anon / publishable** key (Supabase dashboard: Project Settings -> API). The log
+then says `Using Supabase at ...`. `.env` is git-ignored; never commit keys, and never use
+the `service_role` key in the app.
+
+To set up a new Supabase project, run `supabase/migrations/*.sql` and then
+`supabase/seed.sql` in its SQL editor.
 
 ## Test and lint
 

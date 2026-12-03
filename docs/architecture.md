@@ -16,6 +16,8 @@ src/
     repositories.py       repository interfaces (Protocols) + Repositories bundle
     memory_repo.py        in-memory implementation, seeded with 4 sections, a demo user,
                           their sends and one news post
+    supabase_repo.py      Supabase implementation; app.py uses it when SUPABASE_URL and
+                          SUPABASE_KEY are set (env or .env), else the in-memory seed
     events.py             EventBus (publish/subscribe by event type)
     navigation.py         Navigator: push/pop full-screen detail views
     context.py            AppContext handed to every feature
@@ -146,6 +148,7 @@ app.
    feature's View Section button already works this way: it publishes `SectionRequested`,
    and the sections feature, which subscribes in its `setup` hook, opens the page.
 3. **Tab bar on detail screens** - currently hidden (full-screen detail). Keep?
-4. **Data backend** - the in-memory repo resets every launch. When do we add persistence
-   (local SQLite vs. a server), and who owns it?
+4. **Data backend** - Supabase (schema in `supabase/migrations/`). Still open: the access
+   rules let any client with the anon key write until Supabase Auth replaces the demo user,
+   and Android builds need the URL and key built in, since there is no `.env` on a phone.
 5. **Python version** - the team should all use the same local version (3.12 recommended).
