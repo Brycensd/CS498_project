@@ -61,7 +61,7 @@ class ManageScreen:
             climbs = self._ctx.repos.climbs.list_climbs(self.section_id, include_archived=True)
         active, archived = logic.split_climbs(climbs)
         self.active_list.controls = [
-            self._tile(c, logic.climb_label(c), ft.Icons.ARCHIVE, "Archive", self.archive)
+            self._tile(c, logic.climb_label(c), ft.Icons.ARCHIVE, "Archive", self.ask_archive)
             for c in active
         ] or [ft.ListTile(title=ft.Text("No climbs on this wall"))]
         self.archived_list.controls = [
@@ -76,6 +76,15 @@ class ManageScreen:
             trailing=ft.IconButton(
                 icon=icon, tooltip=tooltip, on_click=lambda _e, c=climb: action(c)
             ),
+        )
+
+    def ask_archive(self, climb: Climb) -> ft.AlertDialog:
+        return self._ctx.confirm(
+            f"Archive {climb.title}?",
+            f"{logic.climb_label(climb)}. It leaves the climb lists but keeps its ascents. "
+            "You can restore it from Archived.",
+            "Archive",
+            lambda: self.archive(climb),
         )
 
     def archive(self, climb: Climb) -> None:

@@ -31,7 +31,15 @@ def test_archive_then_restore_a_climb(ctx):
     screen = view.ManageScreen(ctx)
     climb = min(ctx.repos.climbs.list_climbs("s1"), key=lambda c: (c.grade, c.title))
 
-    screen.active_list.controls[0].trailing.on_click(None)
+    dialog = screen.active_list.controls[0].trailing.on_click(None)
+    assert dialog.title.value == f"Archive {climb.title}?"
+    dialog.actions[0].on_click(None)  # Cancel
+
+    assert not ctx.repos.climbs.get_climb(climb.id).is_archived
+    assert titles(screen.archived_list) == ["No archived climbs"]
+
+    dialog = screen.active_list.controls[0].trailing.on_click(None)
+    dialog.actions[1].on_click(None)  # Archive
 
     assert ctx.repos.climbs.get_climb(climb.id).is_archived
     assert climb.id not in [c.id for c in ctx.repos.climbs.list_climbs("s1")]
