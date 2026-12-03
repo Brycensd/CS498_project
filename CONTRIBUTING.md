@@ -16,7 +16,9 @@ Read [docs/architecture.md](docs/architecture.md) first. Setup steps are in the
    - `ctx.nav.push(title, control)` to open a detail screen (back button is handled),
    - `ctx.show_message(text)` for a snackbar,
    - `ctx.events` to notify or listen to other features,
-   - `ctx.current_user` for the signed-in user.
+   - `ctx.current_user` for the signed-in user,
+   - `ctx.role.at_least(Role.EMPLOYEE)` (from `core.models`) to show something only to
+     people with that role or higher (guest < member < employee < admin).
 
    To subscribe to events, add a `setup(ctx)` function and pass `setup=setup` to
    `Feature(...)`. It runs once at startup; `build_view` runs on every tab switch, so
