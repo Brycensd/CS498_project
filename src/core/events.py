@@ -43,6 +43,22 @@ class ProfileUpdated:
     user_id: str
 
 
+@dataclass(frozen=True, slots=True)
+class SignInRequested:
+    """Ask for the sign-in screen to be opened. The account feature handles this."""
+
+
+@dataclass(frozen=True, slots=True)
+class CurrentUserChanged:
+    """Someone signed in or out (user_id is None for a guest).
+
+    Published by AppContext.set_user. The shell rebuilds the tabs, since which ones show
+    depends on the user's role.
+    """
+
+    user_id: str | None
+
+
 class EventBus:
     def __init__(self) -> None:
         self._handlers: dict[type, list[Callable[[Any], None]]] = defaultdict(list)

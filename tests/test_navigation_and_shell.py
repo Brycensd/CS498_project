@@ -159,3 +159,25 @@ def _texts(control: ft.Control) -> list[str]:
             if isinstance(c, ft.Control):
                 found.extend(_texts(c))
     return found
+
+
+def test_signing_in_or_out_rebuilds_the_tabs_from_the_first_one(ctx):
+    builds = []
+    page = FakePage()
+    shell = AppShell(
+        page,
+        ctx,
+        [
+            feature("a", build=lambda c: builds.append(c.current_user) or ft.Text("a")),
+            feature("b"),
+        ],
+    )
+    shell.mount()
+    shell.show_tab(1)
+    updates = page.updates
+
+    ctx.set_user(None)
+
+    assert builds == [ctx.repos.users.get("u1"), None]  # rebuilt as a guest
+    assert page.views[0].navigation_bar.selected_index == 0
+    assert page.updates == updates + 1

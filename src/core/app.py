@@ -1,4 +1,4 @@
-"""Wires repositories, context, features and the shell together."""
+"""Wires repositories, accounts, context, features and the shell together."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from pathlib import Path
 import flet as ft
 from dotenv import load_dotenv
 
+from core.auth import AuthService, InMemoryAuth
 from core.context import AppContext
 from core.events import EventBus
 from core.memory_repo import DEMO_USER_ID, seed_repositories
@@ -28,18 +29,36 @@ ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 log = logging.getLogger(__name__)
 
 
-def load_repositories() -> Repositories:
-    """Supabase when SUPABASE_URL and SUPABASE_KEY are set (env or src/.env), else the seed."""
+def session_file() -> Path:
+    """Where a Supabase sign-in is saved: the app's data folder on a phone (Flet sets
+    FLET_APP_STORAGE_DATA), else ~/.climbing-gym on a computer."""
+    data = os.environ.get("FLET_APP_STORAGE_DATA")
+    return (Path(data) if data else Path.home() / ".climbing-gym") / "session.json"
+
+
+def load_backend() -> tuple[Repositories, AuthService, User | None]:
+    """Repositories, accounts and the signed-in user (None for a guest).
+
+    Supabase when SUPABASE_URL and SUPABASE_KEY are set (env or src/.env): the user is
+    whoever signed in last on this device. Otherwise the in-memory seed, signed in as the
+    demo user with DEMO_ROLE applied.
+    """
     load_dotenv(ENV_FILE)
     url, key = os.environ.get("SUPABASE_URL"), os.environ.get("SUPABASE_KEY")
     if url and key:
         # Imported here so the in-memory path never needs the supabase package.
-        from core.supabase_repo import supabase_repositories
+        from core.supabase_repo import supabase_backend
 
         log.info("Using Supabase at %s", url)
-        return supabase_repositories(url, key)
+        if os.environ.get("DEMO_ROLE"):
+            log.warning("Ignoring DEMO_ROLE: on Supabase the role comes from the signed-in account")
+        repos, auth = supabase_backend(url, key, session_file())
+        user_id = auth.current_user_id()
+        return repos, auth, repos.users.get(user_id) if user_id else None
     log.info("SUPABASE_URL/SUPABASE_KEY not set; using in-memory seed data")
-    return seed_repositories()
+    repos = seed_repositories()
+    user = demo_user(repos, os.environ.get("DEMO_ROLE"))
+    return repos, InMemoryAuth(repos.users.add, user.id if user else None), user
 
 
 def demo_user(repos: Repositories, role: str | None) -> User | None:
@@ -65,12 +84,13 @@ def main(page: ft.Page) -> None:
     page.title = APP_TITLE
     page.theme = ft.Theme(color_scheme_seed=ft.Colors.TEAL)
 
-    repos = load_repositories()
+    repos, auth, user = load_backend()
     ctx = AppContext(
         repos=repos,
         events=EventBus(),
         nav=PageNavigator(page),
-        current_user=demo_user(repos, os.environ.get("DEMO_ROLE")),
+        auth=auth,
+        current_user=user,
         page=page,
     )
     features, errors = discover_features()

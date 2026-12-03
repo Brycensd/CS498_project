@@ -1,11 +1,12 @@
-"""Home page UI: profile header (name, picture, hardest send) above the news posts."""
+"""Home page UI: profile header (name, picture, hardest send), or a Sign in button for
+guests, above the news posts."""
 
 from __future__ import annotations
 
 import flet as ft
 
 from core.context import AppContext
-from core.events import ProfileRequested, ProfileUpdated
+from core.events import ProfileRequested, ProfileUpdated, SignInRequested
 from core.models import NewsPost, User
 
 from . import logic
@@ -33,6 +34,8 @@ def build_view(ctx: AppContext) -> ft.Control:
     if ctx.current_user is not None:
         _header = profile_header(ctx, ctx.current_user)
         controls.append(_header)
+    else:
+        controls.append(guest_header(ctx))
     controls.append(ft.Text("News", theme_style=ft.TextThemeStyle.TITLE_LARGE))
     posts = ctx.repos.news.list_posts()
     controls.extend([news_card(p) for p in posts] or [ft.Text("No news yet")])
@@ -69,6 +72,27 @@ def profile_header(ctx: AppContext, user: User) -> ft.Column:
                 "View profile",
                 icon=ft.Icons.PERSON,
                 on_click=lambda _e: ctx.events.publish(ProfileRequested(user.id)),
+            ),
+        ],
+    )
+
+
+def guest_header(ctx: AppContext) -> ft.Column:
+    """For someone who isn't signed in: what an account is for and a Sign in button."""
+    return ft.Column(
+        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+        spacing=12,
+        controls=[
+            ft.Text("Welcome!", theme_style=ft.TextThemeStyle.HEADLINE_SMALL),
+            ft.Text(
+                "Sign in or create an account to log your climbs and track your sends.",
+                text_align=ft.TextAlign.CENTER,
+            ),
+            # Opened by the account feature, which subscribes to SignInRequested.
+            ft.Button(
+                "Sign in",
+                icon=ft.Icons.LOGIN,
+                on_click=lambda _e: ctx.events.publish(SignInRequested()),
             ),
         ],
     )

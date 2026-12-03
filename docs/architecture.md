@@ -68,7 +68,8 @@ Features never import other features.
 | `repos`        | `Repositories(climbs, ascents, comments, users, news)` - all data access |
 | `events`       | `EventBus` for cross-feature notifications                              |
 | `nav`          | `Navigator.push(title, control)` / `pop()` for drill-down screens       |
-| `current_user` | the signed-in `User` (a seeded demo user for now)                       |
+| `auth`         | accounts: `sign_in`, `sign_up`, `sign_out` (`core/auth.py`)             |
+| `current_user` | the signed-in `User`, or `None` for a guest. Change it with `set_user`, which publishes `CurrentUserChanged` so the shell rebuilds the tabs |
 | `role`         | `current_user.role`, or `Role.GUEST` with no user. Check with `at_least` |
 | `page`         | the `ft.Page`, or `None` in tests. Prefer `ctx.show_message()` over it. |
 
