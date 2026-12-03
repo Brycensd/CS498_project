@@ -1,4 +1,4 @@
-from core.models import TAG_GRADE_RANGES, TagColor
+from core.models import TAG_GRADE_RANGES, Role, TagColor, User
 
 
 def test_tags_in_gym_order():
@@ -46,3 +46,19 @@ def test_ranges_get_harder_and_overlap():
         assert high_a is not None, "only the hardest tag may be open-ended"
         assert low_a <= low_b
         assert low_b <= high_a  # neighbouring tags share at least one grade
+
+
+def test_roles_from_fewest_to_most_permissions():
+    assert list(Role) == [Role.GUEST, Role.MEMBER, Role.EMPLOYEE, Role.ADMIN]
+
+
+def test_role_at_least():
+    assert Role.ADMIN.at_least(Role.EMPLOYEE)
+    assert Role.EMPLOYEE.at_least(Role.EMPLOYEE)
+    assert not Role.MEMBER.at_least(Role.EMPLOYEE)
+    assert Role.GUEST.at_least(Role.GUEST)
+    assert not Role.GUEST.at_least(Role.MEMBER)
+
+
+def test_new_users_are_members():
+    assert User(id="x", display_name="X").role is Role.MEMBER
