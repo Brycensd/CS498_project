@@ -23,11 +23,27 @@ class ClimbRepository(Protocol):
 
     def get_section(self, section_id: str) -> Section | None: ...
 
-    def list_climbs(self, section_id: str | None = None) -> list[Climb]:
-        """Climbs in one section, or all climbs when section_id is None."""
+    def list_climbs(
+        self, section_id: str | None = None, include_archived: bool = False
+    ) -> list[Climb]:
+        """Climbs in one section, or all climbs when section_id is None.
+
+        Archived climbs are left out unless include_archived is True.
+        """
         ...
 
-    def get_climb(self, climb_id: str) -> Climb | None: ...
+    def get_climb(self, climb_id: str) -> Climb | None:
+        """Any climb by id, archived or not, so old ascents can still be looked up."""
+        ...
+
+    def add_climb(self, climb: Climb) -> None: ...
+
+    def update_climb(self, climb: Climb) -> None:
+        """Replace the stored climb that has climb.id. Raises KeyError for an unknown id.
+
+        Archive a climb by saving it with archived_at set; restore it with None.
+        """
+        ...
 
 
 class AscentRepository(Protocol):

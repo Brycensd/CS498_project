@@ -1,9 +1,12 @@
 """Core navigation and shell behavior, using a minimal stand-in for ft.Page."""
 
+from dataclasses import replace
+
 import flet as ft
 import pytest
 
 from core.feature import Feature
+from core.models import Role
 from core.navigation import PageNavigator
 from core.registry import LoadError
 from core.shell import AppShell
@@ -159,3 +162,26 @@ def _texts(control: ft.Control) -> list[str]:
             if isinstance(c, ft.Control):
                 found.extend(_texts(c))
     return found
+
+
+@pytest.mark.parametrize(
+    ("role", "tabs"),
+    [(Role.GUEST, ["A", "B"]), (Role.MEMBER, ["A", "B"]),
+     (Role.EMPLOYEE, ["A", "B", "Staff"]), (Role.ADMIN, ["A", "B", "Staff"])],
+)  # fmt: skip
+def test_tab_with_min_role_is_shown_only_to_that_role_and_higher(ctx, role, tabs):
+    set_up = []
+    staff = Feature(
+        id="staff",
+        title="Staff",
+        icon=ft.Icons.STAR,
+        build_view=lambda _ctx: ft.Text("staff"),
+        setup=lambda _ctx: set_up.append("staff"),
+        min_role=Role.EMPLOYEE,
+    )
+    ctx.current_user = None if role is Role.GUEST else replace(ctx.current_user, role=role)
+    page = FakePage()
+    AppShell(page, ctx, [feature("a"), feature("b"), staff]).mount()
+
+    assert [d.label for d in page.views[0].navigation_bar.destinations] == tabs
+    assert set_up == ["staff"]  # set up for everyone, like a feature without a tab

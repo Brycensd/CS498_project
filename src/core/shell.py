@@ -60,9 +60,10 @@ class AppShell:
     ) -> None:
         self._page = page
         self._ctx = ctx
-        # Every feature is set up; only those with show_tab get a tab.
+        # Every feature is set up; only those with show_tab and a role the user has get a
+        # tab. The role is fixed for the app's lifetime, so this is decided once.
         self._all_features = features
-        self._features = [f for f in features if f.show_tab]
+        self._features = [f for f in features if f.show_tab and ctx.role.at_least(f.min_role)]
         self._load_errors = load_errors or []
         self._body = ft.Container(expand=True)
 

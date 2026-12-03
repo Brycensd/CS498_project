@@ -47,7 +47,20 @@ def _to_climb(row: Row) -> Climb:
         tag=TagColor(row["tag"]),
         hold_color=row["hold_color"],
         image=row["image"],
+        archived_at=datetime.fromisoformat(row["archived_at"]) if row["archived_at"] else None,
     )
+
+
+def _from_climb(climb: Climb) -> Row:
+    return {
+        "id": climb.id,
+        "section_id": climb.section_id,
+        "grade": climb.grade,
+        "tag": climb.tag.value,
+        "hold_color": climb.hold_color,
+        "image": climb.image,
+        "archived_at": climb.archived_at.isoformat() if climb.archived_at else None,
+    }
 
 
 def _to_ascent(row: Row) -> Ascent:
@@ -113,9 +126,10 @@ def _to_news_post(row: Row) -> NewsPost:
 class SupabaseClimbRepository:
     """The gym, sections and climbs, loaded once on first use and then served from memory.
 
-    The app never edits them, and features look climbs up one at a time (e.g. once per
-    ascent), so a request per lookup would be slow. Changes made in the Supabase dashboard
-    show up after the app restarts.
+    Features look climbs up one at a time (e.g. once per ascent), so a request per lookup
+    would be slow. Climbs added or updated through this repository are written to the
+    database and to the in-memory copy; changes made elsewhere (the Supabase dashboard,
+    another phone) show up after the app restarts.
     """
 
     def __init__(self, client: Client) -> None:
@@ -147,14 +161,38 @@ class SupabaseClimbRepository:
         self._load()
         return self._sections.get(section_id)
 
-    def list_climbs(self, section_id: str | None = None) -> list[Climb]:
+    def list_climbs(
+        self, section_id: str | None = None, include_archived: bool = False
+    ) -> list[Climb]:
         self._load()
-        climbs = self._climbs.values()
-        return [c for c in climbs if section_id is None or c.section_id == section_id]
+        return [
+            c
+            for c in self._climbs.values()
+            if (section_id is None or c.section_id == section_id)
+            and (include_archived or not c.is_archived)
+        ]
 
     def get_climb(self, climb_id: str) -> Climb | None:
         self._load()
         return self._climbs.get(climb_id)
+
+    def add_climb(self, climb: Climb) -> None:
+        self._load()
+        self._client.table("climbs").insert(_from_climb(climb)).execute()
+        self._climbs[climb.id] = climb
+
+    def update_climb(self, climb: Climb) -> None:
+        self._load()
+        rows = (
+            self._client.table("climbs")
+            .update(_from_climb(climb))
+            .eq("id", climb.id)
+            .execute()
+            .data
+        )
+        if not rows:
+            raise KeyError(climb.id)
+        self._climbs[climb.id] = climb
 
 
 class SupabaseAscentRepository:

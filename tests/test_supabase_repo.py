@@ -14,7 +14,7 @@ import pytest
 
 from core import app
 from core.memory_repo import DEMO_USER_ID
-from core.models import Ascent, AscentStyle, Comment, Role, TagColor
+from core.models import Ascent, AscentStyle, Climb, Comment, Role, TagColor
 from core.supabase_repo import (
     SupabaseAscentRepository,
     SupabaseClimbRepository,
@@ -82,6 +82,7 @@ def _climb(id: str, section_id: str, grade: int, tag: str) -> dict:
         "tag": tag,
         "hold_color": "Red",
         "image": None,
+        "archived_at": None,
     }
 
 
@@ -188,3 +189,37 @@ def test_load_repositories_falls_back_to_seed_without_credentials(monkeypatch):
     repos = app.load_repositories()
 
     assert repos.users.get(DEMO_USER_ID) is not None
+
+
+def test_added_climb_is_saved_and_listed_without_reloading(client):
+    repo = SupabaseClimbRepository(client)
+    repo.list_climbs()
+    climb = Climb(id="new", section_id="s2", grade=2, tag=TagColor.GREEN, hold_color="Teal")
+
+    repo.add_climb(climb)
+
+    assert client.tables["climbs"][-1]["hold_color"] == "Teal"
+    assert repo.get_climb("new") == climb
+    assert [c.id for c in repo.list_climbs("s2")] == ["s2c1", "new"]
+    assert client.queries.count("climbs") == 2  # the first load, then the insert
+
+
+def test_archived_climb_round_trips_and_leaves_lists(client):
+    repo = SupabaseClimbRepository(client)
+    archived = replace(repo.get_climb("s1c1"), archived_at=datetime(2026, 12, 4, 9, 0, tzinfo=UTC))
+
+    repo.update_climb(archived)
+
+    assert client.tables["climbs"][1]["archived_at"] == "2026-12-04T09:00:00+00:00"
+    assert [c.id for c in repo.list_climbs("s1")] == ["s1c2"]
+    assert [c.id for c in repo.list_climbs("s1", include_archived=True)] == ["s1c1", "s1c2"]
+    assert repo.get_climb("s1c1").is_archived
+    # A fresh repository reads the archive time back from the row.
+    assert SupabaseClimbRepository(client).get_climb("s1c1") == archived
+
+
+def test_update_unknown_climb_raises(client):
+    repo = SupabaseClimbRepository(client)
+    with pytest.raises(KeyError):
+        repo.update_climb(Climb(id="missing", section_id="s1", grade=0, tag=TagColor.RED,
+                                hold_color="Red"))  # fmt: skip

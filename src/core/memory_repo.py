@@ -39,12 +39,26 @@ class InMemoryClimbRepository:
     def get_section(self, section_id: str) -> Section | None:
         return self._sections.get(section_id)
 
-    def list_climbs(self, section_id: str | None = None) -> list[Climb]:
-        climbs = self._climbs.values()
-        return [c for c in climbs if section_id is None or c.section_id == section_id]
+    def list_climbs(
+        self, section_id: str | None = None, include_archived: bool = False
+    ) -> list[Climb]:
+        return [
+            c
+            for c in self._climbs.values()
+            if (section_id is None or c.section_id == section_id)
+            and (include_archived or not c.is_archived)
+        ]
 
     def get_climb(self, climb_id: str) -> Climb | None:
         return self._climbs.get(climb_id)
+
+    def add_climb(self, climb: Climb) -> None:
+        self._climbs[climb.id] = climb
+
+    def update_climb(self, climb: Climb) -> None:
+        if climb.id not in self._climbs:
+            raise KeyError(climb.id)
+        self._climbs[climb.id] = climb
 
 
 class InMemoryAscentRepository:
