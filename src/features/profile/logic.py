@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime
 
-from core.models import Ascent, AscentStyle, Climb, Section, User, new_id
+from core.layout import GymLayout
+from core.models import Ascent, AscentStyle, Climb, User, new_id
 
 MAX_NAME_LENGTH = 40
 MAX_BIO_LENGTH = 160
@@ -44,10 +45,9 @@ def top_send(history: Iterable[Send]) -> Send | None:
     return min(history, key=lambda s: (-s.climb.grade, s.ascent.climbed_at), default=None)
 
 
-def climb_label(climb: Climb, section_names: Mapping[str, str]) -> str:
-    """E.g. "Section 1 · Yellow holds · V8"."""
-    section = section_names.get(climb.section_id, "?")
-    return f"{section} · {climb.title} · {climb.grade_label}"
+def climb_label(climb: Climb, place: str) -> str:
+    """E.g. "S-Curve to The Point · Yellow holds · V8"; place is GymLayout.climb_path(climb)."""
+    return f"{place} · {climb.title} · {climb.grade_label}"
 
 
 def send_label(send: Send) -> str:
@@ -57,12 +57,10 @@ def send_label(send: Send) -> str:
     return f"{STYLE_LABELS[send.ascent.style]} · {day:%b} {day.day}"
 
 
-def climb_choices(climbs: Iterable[Climb], sections: Iterable[Section]) -> list[tuple[str, str]]:
-    """(climb id, label) pairs for the "log a climb" picker, by section then grade."""
-    numbers = {s.id: s.number for s in sections}
-    names = {s.id: s.name for s in sections}
-    ordered = sorted(climbs, key=lambda c: (numbers.get(c.section_id, 0), c.grade, c.id))
-    return [(c.id, f"{climb_label(c, names)} ({c.tag} tag)") for c in ordered]
+def climb_choices(climbs: Iterable[Climb], layout: GymLayout) -> list[tuple[str, str]]:
+    """(climb id, label) pairs for the "log a climb" picker, along the gym then by grade."""
+    ordered = sorted(climbs, key=lambda c: (layout.climb_sort_key(c), c.grade, c.id))
+    return [(c.id, f"{climb_label(c, layout.climb_path(c))} ({c.tag} tag)") for c in ordered]
 
 
 def new_ascent(user_id: str, climb_id: str, style: AscentStyle, now: datetime) -> Ascent:

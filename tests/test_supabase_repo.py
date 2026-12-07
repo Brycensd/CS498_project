@@ -74,10 +74,9 @@ class FakeClient:
         return FakeQuery(self.tables.setdefault(name, []))
 
 
-def _climb(id: str, section_id: str, grade: int, tag: str) -> dict:
+def _climb(id: str, grade: int, tag: str) -> dict:
     return {
         "id": id,
-        "section_id": section_id,
         "grade": grade,
         "tag": tag,
         "hold_color": "Red",
@@ -89,12 +88,31 @@ def _climb(id: str, section_id: str, grade: int, tag: str) -> dict:
 def client() -> FakeClient:
     return FakeClient(
         gyms=[{"id": "g1", "name": "Demo Gym"}],
-        sections=[
-            {"id": "s2", "gym_id": "g1", "number": 2, "name": "Section 2", "wall_image": None},
-            {"id": "s1", "gym_id": "g1", "number": 1, "name": "Section 1", "wall_image": "w.jpg"},
+        walls=[
+            {"id": "back", "gym_id": "g1", "name": "Back Wall", "short_name": "Back",
+             "position": 2},
+            {"id": "front", "gym_id": "g1", "name": "Front Wall", "short_name": "Front",
+             "position": 1},
         ],
-        climbs=[_climb("s1c2", "s1", 3, "White"), _climb("s1c1", "s1", 0, "Red"),
-                _climb("s2c1", "s2", 8, "Pink")],
+        sections=[
+            {"id": "s2", "wall_id": "back", "number": 1, "wall_image": None,
+             "also_on_wall_id": None},
+            {"id": "s1", "wall_id": "front", "number": 1, "wall_image": "w.jpg",
+             "also_on_wall_id": "back"},
+        ],
+        subsections=[
+            {"id": "a", "section_id": "s1", "name": "Arete", "position": 1, "image": "a.jpg"},
+            {"id": "b", "section_id": "s1", "name": "Bulge", "position": 2, "image": None},
+            {"id": "c", "section_id": "s2", "name": "Cave", "position": 1, "image": None},
+        ],
+        climbs=[_climb("s1c2", 3, "White"), _climb("s1c1", 0, "Red"), _climb("s2c1", 8, "Pink")],
+        # s2c1 starts on Bulge (section s1) and finishes in the Cave (section s2).
+        climb_subsections=[
+            {"climb_id": "s2c1", "subsection_id": "c", "position": 2},
+            {"climb_id": "s1c1", "subsection_id": "a", "position": 1},
+            {"climb_id": "s2c1", "subsection_id": "b", "position": 1},
+            {"climb_id": "s1c2", "subsection_id": "b", "position": 1},
+        ],
         app_users=[{"id": "u1", "display_name": "Daniel", "avatar": None, "bio": "",
                     "role": "employee"}],
         news_posts=[
@@ -110,11 +128,18 @@ def test_climb_repository_reads_and_converts(client):
     repo = SupabaseClimbRepository(client)
 
     assert repo.get_gym().name == "Demo Gym"
-    assert [s.number for s in repo.list_sections()] == [1, 2]
+    assert [w.id for w in repo.list_walls()] == ["front", "back"]
+    # Ordered by wall position, then number.
+    assert [s.id for s in repo.list_sections()] == ["s1", "s2"]
     assert repo.get_section("s1").wall_image == "w.jpg"
+    assert repo.get_section("s1").also_on_wall_id == "back"
     assert repo.get_section("missing") is None
-    assert [c.id for c in repo.list_climbs("s1")] == ["s1c1", "s1c2"]
+    assert {s.id: s.name for s in repo.list_subsections()} == {"a": "Arete", "b": "Bulge",
+                                                                "c": "Cave"}  # fmt: skip
+    assert [c.id for c in repo.list_climbs("s1")] == ["s1c1", "s1c2", "s2c1"]
+    assert [c.id for c in repo.list_climbs("s2")] == ["s2c1"]
     assert len(repo.list_climbs()) == 3
+    assert repo.get_climb("s2c1").subsection_ids == ("b", "c")
     assert repo.get_climb("s2c1").tag is TagColor.PINK
     assert repo.get_climb("missing") is None
 
@@ -128,7 +153,14 @@ def test_climb_repository_queries_each_table_once(client):
         repo.get_climb("s1c1")
         repo.get_section("s2")
 
-    assert sorted(client.queries) == ["climbs", "gyms", "sections"]
+    assert sorted(client.queries) == [
+        "climb_subsections",
+        "climbs",
+        "gyms",
+        "sections",
+        "subsections",
+        "walls",
+    ]
 
 
 def test_ascents_round_trip(client):

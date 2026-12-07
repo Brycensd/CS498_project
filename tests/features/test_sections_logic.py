@@ -1,6 +1,6 @@
 import pytest
 
-from core.models import Climb, Section, TagColor
+from core.models import Climb, TagColor
 from features.sections.logic import (
     SORT_LABELS,
     ClimbFilter,
@@ -8,6 +8,7 @@ from features.sections.logic import (
     available_hold_colors,
     climb_details,
     climb_subtitle,
+    continues_from,
     filter_climbs,
     grade_span,
     section_summary,
@@ -15,8 +16,8 @@ from features.sections.logic import (
 )
 
 
-def climb(cid: str, grade: int, hold_color: str = "Red") -> Climb:
-    return Climb(cid, "s1", grade, TagColor.BLUE, hold_color)
+def climb(cid: str, grade: int, hold_color: str = "Red", subs: tuple[str, ...] = ("a",)) -> Climb:
+    return Climb(cid, subs, grade, TagColor.BLUE, hold_color)
 
 
 CLIMBS = [
@@ -46,6 +47,15 @@ class TestFilter:
     def test_hold_colors(self):
         result = filter_climbs(CLIMBS, ClimbFilter(hold_colors=frozenset({"Red", "Green"})))
         assert ids(result) == ["a", "c", "d"]
+
+    def test_subsection_includes_climbs_that_cross_it(self):
+        climbs = [
+            climb("x", 1, subs=("a",)),
+            climb("y", 2, subs=("a", "b")),
+            climb("z", 3, subs=("b",)),
+        ]
+        assert ids(filter_climbs(climbs, ClimbFilter(subsection_id="b"))) == ["y", "z"]
+        assert ids(filter_climbs(climbs, ClimbFilter(subsection_id="a"))) == ["x", "y"]
 
     def test_filters_combine(self):
         result = filter_climbs(CLIMBS, ClimbFilter(min_grade=5, hold_colors=frozenset({"Red"})))
@@ -87,18 +97,21 @@ def test_section_summary():
     assert section_summary([]) == "No climbs"
 
 
-def test_climb_subtitle_shows_tag_and_grade():
-    assert climb_subtitle(climb("x", 5, "Pink")) == "Blue tag · V5"
+def test_climb_subtitle_shows_tag_grade_and_path():
+    subtitle = climb_subtitle(climb("x", 5, "Pink"), "Arete to Bulge")
+    assert subtitle == "Blue tag · V5 · Arete to Bulge"
 
 
 def test_climb_details():
-    section = Section("s1", "g1", 1, "Section 1")
-    rows = climb_details(CLIMBS[0], section)
+    rows = climb_details(CLIMBS[0], "Arete · Back 1")
     assert [label for label, _ in rows][:3] == ["Grade", "Tag", "Hold color"]
     assert dict(rows) == {
         "Grade": "V4",
         "Tag": "Blue (V3–V5)",
         "Hold color": "Red",
-        "Section": "Section 1",
+        "Location": "Arete · Back 1",
     }
-    assert dict(climb_details(CLIMBS[0], None))["Section"] == "Unknown"
+
+
+def test_continues_from():
+    assert continues_from("Middle Wall") == "Continues from the Middle Wall"

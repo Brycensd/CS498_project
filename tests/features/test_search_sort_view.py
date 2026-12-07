@@ -1,6 +1,7 @@
 """Search screen behavior, checked without a UI via RecordingNavigator."""
 
 from core.events import SectionRequested
+from core.layout import GymLayout
 from features.search_sort import logic, view
 
 
@@ -25,10 +26,12 @@ def test_typing_narrows_the_results(ctx):
 
 def test_changing_the_sort_reorders_the_results(ctx):
     screen = view.SearchScreen(ctx)
-    screen.sort_dropdown.value = "section"
+    screen.sort_dropdown.value = "location"
     screen.sort_dropdown.on_select(None)
-    section_ids = [c.section_id for c in screen.visible_climbs()]
-    assert section_ids == sorted(section_ids)
+    layout = GymLayout.load(ctx.repos.climbs)
+    keys = [layout.climb_sort_key(c) for c in screen.visible_climbs()]
+    assert keys == sorted(keys)
+    assert keys[0] < keys[-1]
 
 
 def test_no_matches_shows_message(ctx):
@@ -50,21 +53,24 @@ def test_tapping_a_result_pushes_its_detail_screen_and_keeps_the_search(ctx):
     assert title == target.title
     # The last control is the View Section button.
     rows = {tile.title.value: tile.trailing.value for tile in detail.controls[:-1]}
-    section = ctx.repos.climbs.get_section(tapped.section_id)
-    assert rows == dict(logic.climb_details(tapped, section))
+    location = GymLayout.load(ctx.repos.climbs).climb_location(tapped)
+    assert rows == dict(logic.climb_details(tapped, location))
     assert screen.search_box.value == target.title
 
 
-def test_view_section_button_requests_the_climbs_section(ctx):
+def test_view_section_button_requests_the_section_the_climb_starts_in(ctx):
     requests = []
     ctx.events.subscribe(SectionRequested, requests.append)
     screen = view.SearchScreen(ctx)
-    tapped = screen.visible_climbs()[-1]
-    screen.results.controls[-1].on_click(None)
+    # b3c6 starts on Triple Barrel (Back 2) and finishes on Sixty (Back 3).
+    screen.search_box.value = "sixty"
+    screen.refresh()
+    index = [c.id for c in screen.visible_climbs()].index("b3c6")
+    screen.results.controls[index].on_click(None)
     _, detail = ctx.nav.stack[-1]
 
     button = detail.controls[-1].content
     assert button.content == "View Section"
     button.on_click(None)
 
-    assert requests == [SectionRequested(tapped.section_id)]
+    assert requests == [SectionRequested("back2")]

@@ -1,7 +1,7 @@
 """Repository interfaces. Features read and write data only through these.
 
-The in-memory implementation lives in memory_repo.py; a SQLite or server-backed
-implementation can replace it later without touching features.
+The in-memory implementation lives in memory_repo.py and the Supabase one in
+supabase_repo.py; features can't tell them apart.
 """
 
 from __future__ import annotations
@@ -9,22 +9,44 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
-from core.models import Ascent, Climb, Comment, Gym, NewsPost, Section, User
+from core.models import (
+    Ascent,
+    Climb,
+    Comment,
+    Gym,
+    NewsPost,
+    Section,
+    Subsection,
+    User,
+    Wall,
+)
 
 
 class ClimbRepository(Protocol):
-    """The gym, its sections and their climbs."""
+    """The gym's layout (walls -> sections -> subsections) and its climbs.
+
+    core.layout.GymLayout wraps the layout lists with lookups and display labels.
+    """
 
     def get_gym(self) -> Gym: ...
 
+    def list_walls(self) -> list[Wall]:
+        """Walls ordered by position."""
+        ...
+
     def list_sections(self) -> list[Section]:
-        """Sections ordered by number."""
+        """Sections ordered by their wall's position, then by number."""
         ...
 
     def get_section(self, section_id: str) -> Section | None: ...
 
+    def list_subsections(self) -> list[Subsection]:
+        """Every subsection, in no particular order."""
+        ...
+
     def list_climbs(self, section_id: str | None = None) -> list[Climb]:
-        """Climbs in one section, or all climbs when section_id is None."""
+        """Climbs touching any subsection of one section, or all climbs when section_id is
+        None. A climb that crosses into another section is listed for both."""
         ...
 
     def get_climb(self, climb_id: str) -> Climb | None: ...

@@ -46,7 +46,7 @@ def test_tiles_show_rank_count_and_climbs(ctx):
 
     assert [t.leading.content.value for t in tiles] == [str(n) for n in range(1, len(tiles) + 1)]
     assert me.trailing.value == "2 climbs"
-    assert me.subtitle.value == "Section 1 Yellow holds, Section 4 Green holds"
+    assert me.subtitle.value == "Green holds (Triple Barrel), Yellow holds (S-Curve to The Point)"
 
 
 def test_empty_leaderboard_shows_message(ctx):

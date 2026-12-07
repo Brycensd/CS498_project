@@ -1,4 +1,7 @@
-"""Filtering, sorting and display text for sections and climbs. No flet imports."""
+"""Filtering, sorting and display text for sections and climbs. No flet imports.
+
+Labels for places ("Back 1", "S-Curve to The Point") come from core.layout.GymLayout.
+"""
 
 from __future__ import annotations
 
@@ -6,7 +9,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 
-from core.models import Climb, Section
+from core.models import Climb
 
 
 class SortOrder(StrEnum):
@@ -27,11 +30,15 @@ class ClimbFilter:
     min_grade: int | None = None
     max_grade: int | None = None
     hold_colors: frozenset[str] = frozenset()
+    # Climbs that touch this subsection, including ones that only cross through it.
+    subsection_id: str | None = None
 
     def matches(self, climb: Climb) -> bool:
         if self.min_grade is not None and climb.grade < self.min_grade:
             return False
         if self.max_grade is not None and climb.grade > self.max_grade:
+            return False
+        if self.subsection_id is not None and self.subsection_id not in climb.subsection_ids:
             return False
         return not self.hold_colors or climb.hold_color in self.hold_colors
 
@@ -67,16 +74,27 @@ def section_summary(climbs: list[Climb]) -> str:
     return f"{len(climbs)} {noun} · {grade_span(climbs)}"
 
 
-def climb_subtitle(climb: Climb) -> str:
-    """Subtitle in the climb list, e.g. "Green tag · V2"."""
-    return f"{climb.tag} tag · {climb.grade_label}"
+def climb_subtitle(climb: Climb, path: str) -> str:
+    """Subtitle in the climb list, e.g. "Green tag · V2 · S-Curve to The Point".
+
+    path is GymLayout.climb_path(climb), so climbs that cross subsections stand out.
+    """
+    return f"{climb.tag} tag · {climb.grade_label} · {path}"
 
 
-def climb_details(climb: Climb, section: Section | None) -> list[tuple[str, str]]:
-    """(label, value) rows for the climb detail screen; the label is shown first."""
+def climb_details(climb: Climb, location: str) -> list[tuple[str, str]]:
+    """(label, value) rows for the climb detail screen; the label is shown first.
+
+    location is GymLayout.climb_location(climb), e.g. "S-Curve · Back 1".
+    """
     return [
         ("Grade", climb.grade_label),
         ("Tag", f"{climb.tag} ({climb.tag.range_label})"),
         ("Hold color", climb.hold_color),
-        ("Section", section.name if section else "Unknown"),
+        ("Location", location),
     ]
+
+
+def continues_from(home_wall_name: str) -> str:
+    """Note on a section card shown on a second wall, e.g. "Continues from the Middle Wall"."""
+    return f"Continues from the {home_wall_name}"
