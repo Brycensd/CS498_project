@@ -14,6 +14,7 @@ from core.models import AscentStyle, Climb, TagColor, User
 from . import logic
 
 AVATAR_RADIUS = 56
+NO_GRADE = "none"
 
 
 def setup(ctx: AppContext) -> None:
@@ -94,6 +95,13 @@ class ProfileScreen:
             value=AscentStyle.SEND,
             options=[ft.DropdownOption(key=s, text=t) for s, t in logic.STYLE_LABELS.items()],
         )
+        self.grade_dropdown = ft.Dropdown(
+            label="Your grade",
+            expand=True,
+            value=NO_GRADE,
+            options=[ft.DropdownOption(key=NO_GRADE, text="No grade")]
+            + [ft.DropdownOption(key=str(g), text=f"V{g}") for g in logic.GRADE_CHOICES],
+        )
         self.log_button = ft.Button(
             "Log climb", icon=ft.Icons.ADD, on_click=lambda _e: self.log_climb()
         )
@@ -102,10 +110,8 @@ class ProfileScreen:
             controls=[
                 heading("Log a climb"),
                 ft.Row([self.climb_dropdown]),
-                ft.Row(
-                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                    controls=[self.style_dropdown, self.log_button],
-                ),
+                ft.Row([self.style_dropdown, self.grade_dropdown]),
+                ft.Row(alignment=ft.MainAxisAlignment.END, controls=[self.log_button]),
             ],
         )
 
@@ -217,14 +223,17 @@ class ProfileScreen:
             self.climb_dropdown.error_text = "Choose a climb"
             return
         self.climb_dropdown.error_text = None
+        grade = self.grade_dropdown.value
         ascent = logic.new_ascent(
             self.user.id,
             climb_id,
             AscentStyle(self.style_dropdown.value or AscentStyle.SEND),
             datetime.now(UTC),
+            None if grade in (None, NO_GRADE) else int(grade),
         )
         self._ctx.repos.ascents.add(ascent)
         self.climb_dropdown.value = None
+        self.grade_dropdown.value = NO_GRADE
         self.refresh()
         self._ctx.events.publish(ProfileUpdated(self.user.id))
         self._ctx.show_message("Climb logged")

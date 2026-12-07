@@ -185,6 +185,18 @@ def test_ascents_round_trip(client):
     assert [a.id for a in repo.list_all()] == ["a1", "a2"]
 
 
+def test_ascent_user_grade_round_trips(client):
+    repo = SupabaseAscentRepository(client)
+    when = datetime(2026, 12, 7, 18, 0, tzinfo=UTC)
+    repo.add(Ascent("a1", DEMO_USER_ID, "s1c1", AscentStyle.SEND, when, user_grade=4))
+
+    assert client.tables["ascents"][0]["user_grade"] == 4
+    assert repo.list_for_climb("s1c1")[0].user_grade == 4
+    # Rows written before the column existed have no user_grade key at all.
+    del client.tables["ascents"][0]["user_grade"]
+    assert repo.list_for_climb("s1c1")[0].user_grade is None
+
+
 def test_comments_oldest_first(client):
     repo = SupabaseCommentRepository(client)
     late = Comment("c2", "s1c1", "u1", "second", datetime(2026, 10, 2, tzinfo=UTC))

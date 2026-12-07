@@ -33,7 +33,9 @@ src/
     _template/            copy this to start a feature (ignored by discovery)
     home/                 profile summary (name, picture, hardest send) and gym news
     sections/             wall picker -> section cards -> section screen (photo,
-                          subsection picker, climbs) -> climb detail; zoomable photos
+                          subsection picker, climbs) -> climb screen (details with the
+                          average user grade, log with your own grade, comments; guests
+                          get a Sign in button); zoomable photos
     search_sort/          search every climb, sort, jump to its section
     profile/              your profile: edit name and bio, log climbs, hardest send, send
                           history (no tab; opened from home via ProfileRequested)

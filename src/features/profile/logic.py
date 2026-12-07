@@ -18,6 +18,10 @@ STYLE_LABELS: dict[AscentStyle, str] = {
     AscentStyle.REPEAT: "Repeat",
 }
 
+# V-grades a climber can give when logging. Same range as the sections feature's climb
+# screen and the database check (features can't import each other).
+GRADE_CHOICES: range = range(0, 18)
+
 
 @dataclass(frozen=True)
 class Send:
@@ -63,8 +67,23 @@ def climb_choices(climbs: Iterable[Climb], layout: GymLayout) -> list[tuple[str,
     return [(c.id, f"{climb_label(c, layout.climb_path(c))} ({c.tag} tag)") for c in ordered]
 
 
-def new_ascent(user_id: str, climb_id: str, style: AscentStyle, now: datetime) -> Ascent:
-    return Ascent(id=new_id(), user_id=user_id, climb_id=climb_id, style=style, climbed_at=now)
+def new_ascent(
+    user_id: str,
+    climb_id: str,
+    style: AscentStyle,
+    now: datetime,
+    user_grade: int | None = None,
+) -> Ascent:
+    if user_grade is not None and user_grade not in GRADE_CHOICES:
+        raise ValueError(f"Grade must be V{GRADE_CHOICES.start}–V{GRADE_CHOICES.stop - 1}")
+    return Ascent(
+        id=new_id(),
+        user_id=user_id,
+        climb_id=climb_id,
+        style=style,
+        climbed_at=now,
+        user_grade=user_grade,
+    )
 
 
 class ProfileError(ValueError):

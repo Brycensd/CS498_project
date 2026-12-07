@@ -1,19 +1,27 @@
 """Walls tab (Front | Middle | Back with section cards), section screen (photo, subsection
-picker, filterable climbs), climb detail screen and a full-screen zoomable photo."""
+picker, filterable climbs), climb screen (details, log with your own grade, comments) and a
+full-screen zoomable photo."""
 
 from __future__ import annotations
+
+from datetime import UTC, datetime
 
 import flet as ft
 
 from core.context import AppContext
-from core.events import SectionRequested
+from core.events import CurrentUserChanged, ProfileUpdated, SectionRequested, SignInRequested
 from core.layout import GymLayout
-from core.models import Climb, Section, TagColor, Wall
+from core.models import AscentStyle, Climb, Section, TagColor, Wall
 
 from . import logic
 
 ALL_COLORS = "all"
 ALL_SUBSECTIONS = "all"
+NO_GRADE = "none"
+
+# The most recently opened climb screen. Signing in from it pops only the sign-in screen,
+# so this one is on top again; the CurrentUserChanged handler redraws it for the new user.
+_climb_screen: ClimbScreen | None = None
 
 # Width / height of the photo frames. Section photos are wide shots of the whole section;
 # subsection photos are mostly 4:3, and portrait ones are shown whole with bars beside them.
@@ -24,6 +32,7 @@ SUBSECTION_PHOTO_RATIO = 4 / 3
 def setup(ctx: AppContext) -> None:
     """Open a section whenever another feature asks for one, even if this tab never opened."""
     ctx.events.subscribe(SectionRequested, lambda event: _on_section_requested(ctx, event))
+    ctx.events.subscribe(CurrentUserChanged, lambda _event: _on_user_changed())
 
 
 def build_view(ctx: AppContext) -> ft.Control:
@@ -42,24 +51,200 @@ def open_section(ctx: AppContext, section: Section) -> SectionScreen:
     return screen
 
 
-def open_climb(ctx: AppContext, climb: Climb, layout: GymLayout) -> None:
-    # Label first, value after it on the same line: "Grade      V5".
-    rows = [
-        ft.ListTile(title=ft.Text(label), trailing=ft.Text(value, size=16))
-        for label, value in logic.climb_details(climb, layout.climb_location(climb))
-    ]
-    header = ft.Container(
-        padding=ft.Padding.symmetric(horizontal=16, vertical=8),
-        content=ft.Row(
-            [
-                tag_chip(climb.tag, height=24),
-                ft.Text(climb.title, theme_style=ft.TextThemeStyle.HEADLINE_SMALL),
+def _on_user_changed() -> None:
+    if _climb_screen is not None:
+        _climb_screen.refresh()
+
+
+def open_climb(ctx: AppContext, climb: Climb, layout: GymLayout) -> ClimbScreen:
+    global _climb_screen
+    screen = ClimbScreen(ctx, climb, layout)
+    _climb_screen = screen
+    ctx.nav.push(climb.title, screen.control)
+    return screen
+
+
+class ClimbScreen:
+    """One climb: its details (with the average user grade), a log form with an optional
+    grade of your own, and comments. Guests see a Sign in button instead of the forms."""
+
+    def __init__(self, ctx: AppContext, climb: Climb, layout: GymLayout) -> None:
+        self._ctx = ctx
+        self.climb = climb
+        self._location = layout.climb_location(climb)
+
+        header = ft.Container(
+            padding=ft.Padding.symmetric(horizontal=16, vertical=8),
+            content=ft.Row(
+                [
+                    tag_chip(climb.tag, height=24),
+                    ft.Text(climb.title, theme_style=ft.TextThemeStyle.HEADLINE_SMALL),
+                ]
+            ),
+        )
+        self.details = ft.Column(spacing=0)
+
+        # Log form: style, your own grade (optional) and the Log button.
+        self.style_dropdown = ft.Dropdown(
+            label="Style",
+            expand=True,
+            value=AscentStyle.SEND,
+            options=[ft.DropdownOption(key=s, text=t) for s, t in logic.STYLE_LABELS.items()],
+        )
+        self.grade_dropdown = ft.Dropdown(
+            label="Your grade",
+            expand=True,
+            value=NO_GRADE,
+            options=[ft.DropdownOption(key=NO_GRADE, text="No grade")]
+            + [ft.DropdownOption(key=str(g), text=f"V{g}") for g in logic.GRADE_CHOICES],
+        )
+        self.logged_text = ft.Text(color=ft.Colors.ON_SURFACE_VARIANT, expand=True)
+        self.log_button = ft.Button(
+            "Log climb", icon=ft.Icons.ADD, on_click=lambda _e: self.log_climb()
+        )
+        self.log_form = ft.Column(
+            controls=[
+                heading("Log this climb"),
+                ft.Row([self.style_dropdown, self.grade_dropdown]),
+                ft.Row(
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls=[self.logged_text, self.log_button],
+                ),
+            ],
+        )
+
+        # Shown to guests in place of the log form and the comment box.
+        self.sign_in_prompt = ft.Column(
+            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            controls=[
+                ft.Text(
+                    "Sign in to log this climb, give your grade and comment.",
+                    text_align=ft.TextAlign.CENTER,
+                ),
+                # Opened by the account feature, which subscribes to SignInRequested.
+                ft.Button("Sign in", icon=ft.Icons.LOGIN, on_click=lambda _e: self.sign_in()),
+            ],
+        )
+
+        self.comment_list = ft.Column(spacing=0)
+        self.comment_field = ft.TextField(
+            label="Add a comment",
+            hint_text="Beta, holds, how it felt...",
+            multiline=True,
+            min_lines=1,
+            max_lines=4,
+            max_length=logic.MAX_COMMENT_LENGTH,
+        )
+        self.post_button = ft.Button(
+            "Post", icon=ft.Icons.SEND, on_click=lambda _e: self.post_comment()
+        )
+        self.comment_form = ft.Column(
+            controls=[
+                self.comment_field,
+                ft.Row(alignment=ft.MainAxisAlignment.END, controls=[self.post_button]),
             ]
-        ),
-    )
-    ctx.nav.push(
-        climb.title, ft.Column(expand=True, scroll=ft.ScrollMode.AUTO, controls=[header, *rows])
-    )
+        )
+
+        self.control = ft.Column(
+            expand=True,
+            scroll=ft.ScrollMode.AUTO,
+            controls=[
+                header,
+                self.details,
+                ft.Container(
+                    padding=ft.Padding.only(left=16, right=16, top=8, bottom=16),
+                    content=ft.Column(
+                        spacing=12,
+                        controls=[
+                            self.log_form,
+                            self.sign_in_prompt,
+                            heading("Comments"),
+                            self.comment_list,
+                            self.comment_form,
+                        ],
+                    ),
+                ),
+            ],
+        )
+        self.refresh()
+
+    def refresh(self) -> None:
+        """Redraw from the repositories for whoever is signed in now. Flet re-renders after
+        the click handler (or the shell updates the page after a sign-in)."""
+        ctx = self._ctx
+        ascents = ctx.repos.ascents.list_for_climb(self.climb.id)
+        summary = logic.user_grade_summary(ascents)
+        # Label first, value after it on the same line: "Grade      V5".
+        self.details.controls = [
+            ft.ListTile(title=ft.Text(label), trailing=ft.Text(value, size=16))
+            for label, value in logic.climb_details(self.climb, self._location, summary)
+        ]
+
+        user = ctx.current_user
+        self.log_form.visible = user is not None
+        self.comment_form.visible = user is not None
+        self.sign_in_prompt.visible = user is None
+        if user is not None:
+            mine = [a for a in ascents if a.user_id == user.id]
+            self.logged_text.value = logic.logged_label(mine)
+
+        comments = ctx.repos.comments.list_for_climb(self.climb.id)
+        names = {u.id: u.display_name for u in ctx.repos.users.list_users()} if comments else {}
+        self.comment_list.controls = [
+            ft.ListTile(
+                title=ft.Text(c.text),
+                subtitle=ft.Text(
+                    logic.comment_meta(names.get(c.user_id, "Former climber"), c.created_at)
+                ),
+                content_padding=ft.Padding.symmetric(horizontal=0),
+            )
+            for c in comments
+        ] or [ft.Text("No comments yet", color=ft.Colors.ON_SURFACE_VARIANT)]
+
+    def sign_in(self) -> None:
+        self._ctx.events.publish(SignInRequested())
+
+    def log_climb(self) -> None:
+        user = self._ctx.current_user
+        if user is None:  # signed out since the screen was drawn
+            self.sign_in()
+            return
+        grade = self.grade_dropdown.value
+        ascent = logic.new_ascent(
+            user.id,
+            self.climb.id,
+            AscentStyle(self.style_dropdown.value or AscentStyle.SEND),
+            None if grade in (None, NO_GRADE) else int(grade),
+            datetime.now(UTC),
+        )
+        self._ctx.repos.ascents.add(ascent)
+        self.grade_dropdown.value = NO_GRADE
+        self.refresh()
+        # The home header and profile show sends, so let them redraw.
+        self._ctx.events.publish(ProfileUpdated(user.id))
+        self._ctx.show_message("Climb logged")
+
+    def post_comment(self) -> None:
+        user = self._ctx.current_user
+        if user is None:
+            self.sign_in()
+            return
+        try:
+            comment = logic.new_comment(
+                user.id, self.climb.id, self.comment_field.value or "", datetime.now(UTC)
+            )
+        except logic.CommentError as err:
+            self.comment_field.error = str(err)
+            return
+        self._ctx.repos.comments.add(comment)
+        self.comment_field.value = ""
+        self.comment_field.error = None
+        self.refresh()
+        self._ctx.show_message("Comment posted")
+
+
+def heading(text: str) -> ft.Control:
+    return ft.Text(text, theme_style=ft.TextThemeStyle.TITLE_MEDIUM)
 
 
 def open_photo(ctx: AppContext, title: str, src: str) -> None:
