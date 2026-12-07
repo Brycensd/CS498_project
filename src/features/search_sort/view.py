@@ -6,6 +6,7 @@ import flet as ft
 
 from core.context import AppContext
 from core.events import SectionRequested
+from core.layout import GymLayout
 from core.models import Climb
 
 from . import logic
@@ -19,7 +20,7 @@ class SearchScreen:
     def __init__(self, ctx: AppContext) -> None:
         self._ctx = ctx
         self._climbs = ctx.repos.climbs.list_climbs()
-        self._sections = {s.id: s for s in ctx.repos.climbs.list_sections()}
+        self.layout = GymLayout.load(ctx.repos.climbs)
 
         self.search_box = ft.TextField(
             hint_text="Search climbs",
@@ -54,7 +55,7 @@ class SearchScreen:
             self._climbs,
             self.search_box.value or "",
             logic.SortOrder(self.sort_dropdown.value),
-            self._sections,
+            self.layout,
         )
 
     def refresh(self) -> None:
@@ -64,10 +65,9 @@ class SearchScreen:
         ]
 
     def _climb_tile(self, climb: Climb) -> ft.Control:
-        section = self._sections[climb.section_id]
         return ft.ListTile(
             title=ft.Text(climb.title),
-            subtitle=ft.Text(logic.result_subtitle(climb, section)),
+            subtitle=ft.Text(logic.result_subtitle(climb, self.layout.climb_location(climb))),
             trailing=ft.Icon(ft.Icons.CHEVRON_RIGHT),
             on_click=lambda _e, c=climb: self._open_climb(c),
         )
@@ -76,13 +76,16 @@ class SearchScreen:
         # Features can't import each other, so this can't reuse the sections detail screen.
         rows = [
             ft.ListTile(title=ft.Text(label), trailing=ft.Text(value, size=16))
-            for label, value in logic.climb_details(climb, self._sections[climb.section_id])
+            for label, value in logic.climb_details(climb, self.layout.climb_location(climb))
         ]
+        # A climb that crosses sections opens the one it starts in.
+        home = self.layout.home_section(climb)
         view_section = ft.Container(
             padding=ft.Padding.symmetric(horizontal=16, vertical=8),
+            visible=home is not None,
             content=ft.Button(
                 "View Section",
-                on_click=lambda _e: self._ctx.events.publish(SectionRequested(climb.section_id)),
+                on_click=lambda _e: self._ctx.events.publish(SectionRequested(home.id)),
             ),
         )
         self._ctx.nav.push(

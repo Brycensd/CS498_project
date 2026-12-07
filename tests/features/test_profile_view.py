@@ -31,8 +31,8 @@ def test_shows_name_bio_and_hardest_send(ctx):
     assert "Daniel Woods" in header
     assert ctx.current_user.bio in header
     assert screen.edit_button in screen.header.controls
-    # The demo user's V8s: s1c5 on Oct 17 comes before s4c2 on Oct 24.
-    assert texts(screen.top_send) == ["V8", "Section 1 · Yellow holds", "Send · Oct 17"]
+    # The demo user's V8s: b1c5 on Oct 17 comes before b2c6 on Oct 24.
+    assert texts(screen.top_send) == ["V8", "S-Curve to The Point · Yellow holds", "Send · Oct 17"]
     assert len(screen.history.controls) == 4
 
 
@@ -43,7 +43,7 @@ def test_grade_badges_use_the_climbs_tag_color(ctx):
     for tile, send in zip(screen.history.controls, history, strict=True):
         assert tile.leading.bgcolor == view.TAG_BADGE_COLORS[send.climb.tag][0]
         assert tile.leading.content.value == send.climb.grade_label
-    # Top send s1c5 is a Pink-tag V8.
+    # Top send b1c5 is a Pink-tag V8.
     top = screen.top_send.controls[0].leading
     assert (top.bgcolor, top.content.color) == (ft.Colors.PINK, ft.Colors.WHITE)
 
@@ -96,15 +96,15 @@ def test_log_climb_adds_ascent_and_refreshes(ctx):
     ctx.events.subscribe(ProfileUpdated, updates.append)
     screen = my_screen(ctx)
 
-    screen.climb_dropdown.value = "s1c1"
+    screen.climb_dropdown.value = "b1c1"
     screen.style_dropdown.value = "flash"
     screen.log_button.on_click(None)
 
     mine = ctx.repos.ascents.list_for_user(DEMO_USER_ID)
     assert len(mine) == 5
-    assert mine[-1].climb_id == "s1c1" and mine[-1].style == "flash"
+    assert mine[-1].climb_id == "b1c1" and mine[-1].style == "flash"
     assert len(screen.history.controls) == 5
-    assert texts(screen.history.controls[0])[:2] == ["V0", "Section 1 · Red holds"]
+    assert texts(screen.history.controls[0])[:2] == ["V0", "S-Curve · Red holds"]
     assert screen.climb_dropdown.value is None
     assert updates == [ProfileUpdated(DEMO_USER_ID)]
 

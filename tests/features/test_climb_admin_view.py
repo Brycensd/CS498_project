@@ -21,15 +21,15 @@ def test_tab_is_for_employees_and_admins_only():
 def test_lists_the_first_sections_climbs_easiest_first(ctx):
     screen = view.ManageScreen(ctx)
 
-    assert screen.section_id == "s1"
-    expected = sorted(ctx.repos.climbs.list_climbs("s1"), key=lambda c: (c.grade, c.title))
+    assert screen.section_id == "front1"  # Front 1 comes first in gym order
+    expected = sorted(ctx.repos.climbs.list_climbs("front1"), key=lambda c: (c.grade, c.title))
     assert titles(screen.active_list) == [c.title for c in expected]
     assert titles(screen.archived_list) == ["No archived climbs"]
 
 
 def test_archive_then_restore_a_climb(ctx):
     screen = view.ManageScreen(ctx)
-    climb = min(ctx.repos.climbs.list_climbs("s1"), key=lambda c: (c.grade, c.title))
+    climb = min(ctx.repos.climbs.list_climbs("front1"), key=lambda c: (c.grade, c.title))
 
     dialog = screen.active_list.controls[0].trailing.on_click(None)
     assert dialog.title.value == f"Archive {climb.title}?"
@@ -42,7 +42,7 @@ def test_archive_then_restore_a_climb(ctx):
     dialog.actions[1].on_click(None)  # Archive
 
     assert ctx.repos.climbs.get_climb(climb.id).is_archived
-    assert climb.id not in [c.id for c in ctx.repos.climbs.list_climbs("s1")]
+    assert climb.id not in [c.id for c in ctx.repos.climbs.list_climbs("front1")]
     assert titles(screen.archived_list) == [climb.title]
 
     screen.archived_list.controls[0].trailing.on_click(None)
@@ -53,12 +53,16 @@ def test_archive_then_restore_a_climb(ctx):
 
 def test_add_a_climb_to_another_section(ctx):
     screen = view.ManageScreen(ctx)
-    before = len(ctx.repos.climbs.list_climbs("s3"))
+    before = len(ctx.repos.climbs.list_climbs("back2"))
 
     form = screen.open_add_form()
     assert ctx.nav.stack[-1][0] == "Add climb"
-    assert form.section_dropdown.value == "s1"  # starts on the section being managed
-    form.section_dropdown.value = "s3"
+    assert form.section_dropdown.value == "front1"  # starts on the section being managed
+    form.section_dropdown.value = "back2"
+    form.update_subsections()
+    assert [o.text for o in form.subsection_dropdown.options] == ["TB Point", "Triple Barrel"]
+    assert form.subsection_dropdown.value is None  # two choices, so none is picked for you
+    form.subsection_dropdown.value = "triplebarrel"
     form.hold_color_field.value = "teal"
     form.tag_dropdown.value = "Blue"
     form.update_grades()
@@ -67,10 +71,11 @@ def test_add_a_climb_to_another_section(ctx):
     form.save()
 
     assert ctx.nav.stack == []  # the form closed
-    added = [c for c in ctx.repos.climbs.list_climbs("s3") if c.hold_color == "Teal"]
+    added = [c for c in ctx.repos.climbs.list_climbs("back2") if c.hold_color == "Teal"]
     assert len(added) == 1 and added[0].grade == 4
-    assert len(ctx.repos.climbs.list_climbs("s3")) == before + 1
-    assert screen.section_id == "s3"  # the list switched to show the new climb
+    assert added[0].subsection_ids == ("triplebarrel",)
+    assert len(ctx.repos.climbs.list_climbs("back2")) == before + 1
+    assert screen.section_id == "back2"  # the list switched to show the new climb
     assert "Teal holds" in titles(screen.active_list)
 
 
@@ -78,8 +83,13 @@ def test_invalid_form_shows_errors_and_saves_nothing(ctx):
     form = view.ManageScreen(ctx).open_add_form()
     before = len(ctx.repos.climbs.list_climbs(include_archived=True))
 
+    form.save()  # no subsection (Front 1 has three, so none is preselected)
+
+    assert form.subsection_dropdown.error_text == "Choose a subsection"
+    form.subsection_dropdown.value = "roof"
     form.save()  # no hold color
 
+    assert form.subsection_dropdown.error_text is None
     assert form.hold_color_field.error == "Enter the hold color"
     form.hold_color_field.value = "Red"
     form.save()  # no tag

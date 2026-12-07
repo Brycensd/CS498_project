@@ -1,8 +1,10 @@
 # Climbing Gym
 
 An Android-first app for climbing gyms, written in Python with [Flet](https://flet.dev) 1.x.
-A gym has sections 1-4; each section has a wall photo and a set of climbs. Planned features:
-section/climb browsing, ascent tracking, comments and user profiles.
+The gym has three walls (Front, Middle, Back), each split into numbered sections, and each
+section into named subsections (e.g. Back 1 is S-Curve and The Point). Sections and
+subsections have their own photos; a climb lists the subsections it crosses. Planned
+features: section/climb browsing, ascent tracking, comments and user profiles.
 
 See [docs/architecture.md](docs/architecture.md) for how the app is structured and
 [CONTRIBUTING.md](CONTRIBUTING.md) for how to add a feature.
@@ -62,6 +64,14 @@ Build without that file and the APK runs on the in-memory seed.
 
 To set up a new Supabase project, run `supabase/migrations/*.sql` and then
 `supabase/seed.sql` in its SQL editor.
+
+An existing project needs each new migration run in the SQL editor, then `supabase/seed.sql`
+again (it skips rows that already exist). Note that `20261206000000_walls.sql` replaces the
+old numbered sections, which deletes their placeholder climbs and every ascent and comment
+on them.
+
+`supabase/seed.sql` is generated from the in-memory seed in `src/core/memory_repo.py`:
+after changing that, run `python supabase/generate_seed.py` (a test fails until you do).
 
 ### Accounts
 

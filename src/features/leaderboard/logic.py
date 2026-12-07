@@ -8,7 +8,7 @@ climbs they have sent at that grade. Remaining ties are settled alphabetically b
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from core.models import Ascent, Climb, User
@@ -31,11 +31,12 @@ class Entry:
     def count_label(self) -> str:
         return f"{self.count} {'climb' if self.count == 1 else 'climbs'}"
 
-    def climbs_label(self, section_names: Mapping[str, str]) -> str:
-        """The top climbs, e.g. "Section 1 Yellow holds, Section 4 Green holds"."""
-        return ", ".join(
-            sorted(f"{section_names.get(c.section_id, '?')} {c.title}" for c in self.top_climbs)
-        )
+    def climbs_label(self, place: Callable[[Climb], str]) -> str:
+        """The top climbs, e.g. "Green holds (Triple Barrel), Yellow holds (S-Curve to The Point)".
+
+        place names where a climb is, e.g. GymLayout.climb_path.
+        """
+        return ", ".join(sorted(f"{c.title} ({place(c)})" for c in self.top_climbs))
 
 
 @dataclass(frozen=True)

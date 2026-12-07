@@ -28,8 +28,9 @@ class FakeQuery:
     def __init__(self, rows: list[dict]) -> None:
         self._table = rows
         self._rows = list(rows)
-        self._insert: dict | None = None
+        self._insert: list[dict] | None = None
         self._update: dict | None = None
+        self._delete = False
 
     def select(self, _columns: str) -> FakeQuery:
         return self
@@ -46,18 +47,26 @@ class FakeQuery:
         self._rows = self._rows[:n]
         return self
 
-    def insert(self, row: dict) -> FakeQuery:
-        self._insert = row
+    def insert(self, rows: dict | list[dict]) -> FakeQuery:
+        self._insert = rows if isinstance(rows, list) else [rows]
         return self
 
     def update(self, values: dict) -> FakeQuery:
         self._update = values
         return self
 
+    def delete(self) -> FakeQuery:
+        self._delete = True
+        return self
+
     def execute(self) -> SimpleNamespace:
         if self._insert is not None:
-            self._table.append(self._insert)
-            return SimpleNamespace(data=[self._insert])
+            self._table.extend(self._insert)
+            return SimpleNamespace(data=self._insert)
+        if self._delete:
+            # Remove the rows eq() selected from the real table, in place.
+            self._table[:] = [r for r in self._table if r not in self._rows]
+            return SimpleNamespace(data=self._rows)
         if self._update is not None:
             for row in self._rows:
                 row.update(self._update)
@@ -74,10 +83,9 @@ class FakeClient:
         return FakeQuery(self.tables.setdefault(name, []))
 
 
-def _climb(id: str, section_id: str, grade: int, tag: str) -> dict:
+def _climb(id: str, grade: int, tag: str) -> dict:
     return {
         "id": id,
-        "section_id": section_id,
         "grade": grade,
         "tag": tag,
         "hold_color": "Red",
@@ -90,12 +98,31 @@ def _climb(id: str, section_id: str, grade: int, tag: str) -> dict:
 def client() -> FakeClient:
     return FakeClient(
         gyms=[{"id": "g1", "name": "Demo Gym"}],
-        sections=[
-            {"id": "s2", "gym_id": "g1", "number": 2, "name": "Section 2", "wall_image": None},
-            {"id": "s1", "gym_id": "g1", "number": 1, "name": "Section 1", "wall_image": "w.jpg"},
+        walls=[
+            {"id": "back", "gym_id": "g1", "name": "Back Wall", "short_name": "Back",
+             "position": 2},
+            {"id": "front", "gym_id": "g1", "name": "Front Wall", "short_name": "Front",
+             "position": 1},
         ],
-        climbs=[_climb("s1c2", "s1", 3, "White"), _climb("s1c1", "s1", 0, "Red"),
-                _climb("s2c1", "s2", 8, "Pink")],
+        sections=[
+            {"id": "s2", "wall_id": "back", "number": 1, "wall_image": None,
+             "also_on_wall_id": None},
+            {"id": "s1", "wall_id": "front", "number": 1, "wall_image": "w.jpg",
+             "also_on_wall_id": "back"},
+        ],
+        subsections=[
+            {"id": "a", "section_id": "s1", "name": "Arete", "position": 1, "image": "a.jpg"},
+            {"id": "b", "section_id": "s1", "name": "Bulge", "position": 2, "image": None},
+            {"id": "c", "section_id": "s2", "name": "Cave", "position": 1, "image": None},
+        ],
+        climbs=[_climb("s1c2", 3, "White"), _climb("s1c1", 0, "Red"), _climb("s2c1", 8, "Pink")],
+        # s2c1 starts on Bulge (section s1) and finishes in the Cave (section s2).
+        climb_subsections=[
+            {"climb_id": "s2c1", "subsection_id": "c", "position": 2},
+            {"climb_id": "s1c1", "subsection_id": "a", "position": 1},
+            {"climb_id": "s2c1", "subsection_id": "b", "position": 1},
+            {"climb_id": "s1c2", "subsection_id": "b", "position": 1},
+        ],
         app_users=[{"id": "u1", "display_name": "Daniel", "avatar": None, "bio": "",
                     "role": "employee"}],
         news_posts=[
@@ -111,11 +138,18 @@ def test_climb_repository_reads_and_converts(client):
     repo = SupabaseClimbRepository(client)
 
     assert repo.get_gym().name == "Demo Gym"
-    assert [s.number for s in repo.list_sections()] == [1, 2]
+    assert [w.id for w in repo.list_walls()] == ["front", "back"]
+    # Ordered by wall position, then number.
+    assert [s.id for s in repo.list_sections()] == ["s1", "s2"]
     assert repo.get_section("s1").wall_image == "w.jpg"
+    assert repo.get_section("s1").also_on_wall_id == "back"
     assert repo.get_section("missing") is None
-    assert [c.id for c in repo.list_climbs("s1")] == ["s1c1", "s1c2"]
+    assert {s.id: s.name for s in repo.list_subsections()} == {"a": "Arete", "b": "Bulge",
+                                                                "c": "Cave"}  # fmt: skip
+    assert [c.id for c in repo.list_climbs("s1")] == ["s1c1", "s1c2", "s2c1"]
+    assert [c.id for c in repo.list_climbs("s2")] == ["s2c1"]
     assert len(repo.list_climbs()) == 3
+    assert repo.get_climb("s2c1").subsection_ids == ("b", "c")
     assert repo.get_climb("s2c1").tag is TagColor.PINK
     assert repo.get_climb("missing") is None
 
@@ -129,7 +163,14 @@ def test_climb_repository_queries_each_table_once(client):
         repo.get_climb("s1c1")
         repo.get_section("s2")
 
-    assert sorted(client.queries) == ["climbs", "gyms", "sections"]
+    assert sorted(client.queries) == [
+        "climb_subsections",
+        "climbs",
+        "gyms",
+        "sections",
+        "subsections",
+        "walls",
+    ]
 
 
 def test_ascents_round_trip(client):
@@ -197,14 +238,45 @@ def test_load_backend_falls_back_to_seed_signed_in_as_the_demo_user(monkeypatch)
 def test_added_climb_is_saved_and_listed_without_reloading(client):
     repo = SupabaseClimbRepository(client)
     repo.list_climbs()
-    climb = Climb(id="new", section_id="s2", grade=2, tag=TagColor.GREEN, hold_color="Teal")
+    climb = Climb(id="new", subsection_ids=("b", "c"), grade=2, tag=TagColor.GREEN,
+                  hold_color="Teal")  # fmt: skip
 
     repo.add_climb(climb)
 
     assert client.tables["climbs"][-1]["hold_color"] == "Teal"
+    assert "section_id" not in client.tables["climbs"][-1]
+    # Its location is written to climb_subsections, in climbing order.
+    links = [r for r in client.tables["climb_subsections"] if r["climb_id"] == "new"]
+    assert links == [
+        {"climb_id": "new", "subsection_id": "b", "position": 1},
+        {"climb_id": "new", "subsection_id": "c", "position": 2},
+    ]
     assert repo.get_climb("new") == climb
     assert [c.id for c in repo.list_climbs("s2")] == ["s2c1", "new"]
     assert client.queries.count("climbs") == 2  # the first load, then the insert
+    # A fresh repository reads the same climb back, location included.
+    assert SupabaseClimbRepository(client).get_climb("new") == climb
+
+
+def test_moving_a_climb_rewrites_its_location(client):
+    repo = SupabaseClimbRepository(client)
+    climb = repo.get_climb("s2c1")  # Bulge to Cave
+
+    repo.update_climb(replace(climb, subsection_ids=("a",)))
+
+    links = [r for r in client.tables["climb_subsections"] if r["climb_id"] == "s2c1"]
+    assert links == [{"climb_id": "s2c1", "subsection_id": "a", "position": 1}]
+    assert SupabaseClimbRepository(client).get_climb("s2c1").subsection_ids == ("a",)
+
+
+def test_archiving_leaves_the_location_alone(client):
+    repo = SupabaseClimbRepository(client)
+    climb = repo.get_climb("s1c1")
+    before = client.queries.count("climb_subsections")
+
+    repo.update_climb(replace(climb, archived_at=datetime(2026, 12, 4, tzinfo=UTC)))
+
+    assert client.queries.count("climb_subsections") == before
 
 
 def test_archived_climb_round_trips_and_leaves_lists(client):
@@ -214,8 +286,13 @@ def test_archived_climb_round_trips_and_leaves_lists(client):
     repo.update_climb(archived)
 
     assert client.tables["climbs"][1]["archived_at"] == "2026-12-04T09:00:00+00:00"
-    assert [c.id for c in repo.list_climbs("s1")] == ["s1c2"]
-    assert [c.id for c in repo.list_climbs("s1", include_archived=True)] == ["s1c1", "s1c2"]
+    # s2c1 starts on Bulge, so it is listed in s1 too.
+    assert [c.id for c in repo.list_climbs("s1")] == ["s1c2", "s2c1"]
+    assert [c.id for c in repo.list_climbs("s1", include_archived=True)] == [
+        "s1c1",
+        "s1c2",
+        "s2c1",
+    ]
     assert repo.get_climb("s1c1").is_archived
     # A fresh repository reads the archive time back from the row.
     assert SupabaseClimbRepository(client).get_climb("s1c1") == archived
@@ -224,5 +301,5 @@ def test_archived_climb_round_trips_and_leaves_lists(client):
 def test_update_unknown_climb_raises(client):
     repo = SupabaseClimbRepository(client)
     with pytest.raises(KeyError):
-        repo.update_climb(Climb(id="missing", section_id="s1", grade=0, tag=TagColor.RED,
+        repo.update_climb(Climb(id="missing", subsection_ids=("a",), grade=0, tag=TagColor.RED,
                                 hold_color="Red"))  # fmt: skip

@@ -29,8 +29,10 @@ from core.models import (
     NewsPost,
     Role,
     Section,
+    Subsection,
     TagColor,
     User,
+    Wall,
 )
 from core.repositories import Repositories
 
@@ -39,20 +41,40 @@ Row = dict[str, Any]
 log = logging.getLogger(__name__)
 
 
-def _to_section(row: Row) -> Section:
-    return Section(
+def _to_wall(row: Row) -> Wall:
+    return Wall(
         id=row["id"],
         gym_id=row["gym_id"],
-        number=row["number"],
         name=row["name"],
-        wall_image=row["wall_image"],
+        short_name=row["short_name"],
+        position=row["position"],
     )
 
 
-def _to_climb(row: Row) -> Climb:
-    return Climb(
+def _to_section(row: Row) -> Section:
+    return Section(
+        id=row["id"],
+        wall_id=row["wall_id"],
+        number=row["number"],
+        wall_image=row["wall_image"],
+        also_on_wall_id=row["also_on_wall_id"],
+    )
+
+
+def _to_subsection(row: Row) -> Subsection:
+    return Subsection(
         id=row["id"],
         section_id=row["section_id"],
+        name=row["name"],
+        position=row["position"],
+        image=row["image"],
+    )
+
+
+def _to_climb(row: Row, subsection_ids: tuple[str, ...]) -> Climb:
+    return Climb(
+        id=row["id"],
+        subsection_ids=subsection_ids,
         grade=row["grade"],
         tag=TagColor(row["tag"]),
         hold_color=row["hold_color"],
@@ -64,7 +86,6 @@ def _to_climb(row: Row) -> Climb:
 def _from_climb(climb: Climb) -> Row:
     return {
         "id": climb.id,
-        "section_id": climb.section_id,
         "grade": climb.grade,
         "tag": climb.tag.value,
         "hold_color": climb.hold_color,
@@ -134,7 +155,7 @@ def _to_news_post(row: Row) -> NewsPost:
 
 
 class SupabaseClimbRepository:
-    """The gym, sections and climbs, loaded once on first use and then served from memory.
+    """The gym's layout and climbs, loaded once on first use and then served from memory.
 
     Features look climbs up one at a time (e.g. once per ascent), so a request per lookup
     would be slow. Climbs added or updated through this repository are written to the
@@ -145,23 +166,43 @@ class SupabaseClimbRepository:
     def __init__(self, client: Client) -> None:
         self._client = client
         self._gym: Gym | None = None
+        self._walls: list[Wall] = []
         self._sections: dict[str, Section] = {}
+        self._subsections: dict[str, Subsection] = {}
         self._climbs: dict[str, Climb] = {}
+
+    def _rows(self, table: str, order: str) -> list[Row]:
+        return self._client.table(table).select("*").order(order).execute().data
 
     def _load(self) -> None:
         if self._gym is not None:
             return
         # The app serves one gym; take the first row.
         gym = self._client.table("gyms").select("*").limit(1).execute().data[0]
-        sections = self._client.table("sections").select("*").order("number").execute().data
-        climbs = self._client.table("climbs").select("*").order("id").execute().data
-        self._sections = {r["id"]: _to_section(r) for r in sections}
-        self._climbs = {r["id"]: _to_climb(r) for r in climbs}
+        self._walls = [_to_wall(r) for r in self._rows("walls", "position")]
+        positions = {w.id: w.position for w in self._walls}
+        sections = sorted(
+            (_to_section(r) for r in self._rows("sections", "number")),
+            key=lambda s: (positions.get(s.wall_id, 0), s.number),
+        )
+        self._sections = {s.id: s for s in sections}
+        self._subsections = {r["id"]: _to_subsection(r) for r in self._rows("subsections", "id")}
+        # Each climb's subsections, in climbing order.
+        paths: dict[str, list[str]] = {}
+        for link in self._rows("climb_subsections", "position"):
+            paths.setdefault(link["climb_id"], []).append(link["subsection_id"])
+        self._climbs = {
+            r["id"]: _to_climb(r, tuple(paths.get(r["id"], ()))) for r in self._rows("climbs", "id")
+        }
         self._gym = Gym(id=gym["id"], name=gym["name"])
 
     def get_gym(self) -> Gym:
         self._load()
         return self._gym
+
+    def list_walls(self) -> list[Wall]:
+        self._load()
+        return list(self._walls)
 
     def list_sections(self) -> list[Section]:
         self._load()
@@ -171,6 +212,10 @@ class SupabaseClimbRepository:
         self._load()
         return self._sections.get(section_id)
 
+    def list_subsections(self) -> list[Subsection]:
+        self._load()
+        return list(self._subsections.values())
+
     def list_climbs(
         self, section_id: str | None = None, include_archived: bool = False
     ) -> list[Climb]:
@@ -178,9 +223,13 @@ class SupabaseClimbRepository:
         return [
             c
             for c in self._climbs.values()
-            if (section_id is None or c.section_id == section_id)
+            if (section_id is None or self._touches(c, section_id))
             and (include_archived or not c.is_archived)
         ]
+
+    def _touches(self, climb: Climb, section_id: str) -> bool:
+        subs = (self._subsections.get(s) for s in climb.subsection_ids)
+        return any(s is not None and s.section_id == section_id for s in subs)
 
     def get_climb(self, climb_id: str) -> Climb | None:
         self._load()
@@ -189,7 +238,24 @@ class SupabaseClimbRepository:
     def add_climb(self, climb: Climb) -> None:
         self._load()
         self._client.table("climbs").insert(_from_climb(climb)).execute()
+        self._write_path(climb)
         self._climbs[climb.id] = climb
+
+    def _write_path(self, climb: Climb) -> None:
+        """Replace the climb's climb_subsections rows with climb.subsection_ids, in order.
+
+        Simplification: delete-then-insert is two requests, not one transaction, so a
+        dropped connection in between leaves the climb with no location until it is saved
+        again. Acceptable for staff edits; move it into a database function if it bites.
+        """
+        links = self._client.table("climb_subsections")
+        links.delete().eq("climb_id", climb.id).execute()
+        rows = [
+            {"climb_id": climb.id, "subsection_id": sub_id, "position": i}
+            for i, sub_id in enumerate(climb.subsection_ids, start=1)
+        ]
+        if rows:
+            links.insert(rows).execute()
 
     def update_climb(self, climb: Climb) -> None:
         self._load()
@@ -202,6 +268,10 @@ class SupabaseClimbRepository:
         )
         if not rows:
             raise KeyError(climb.id)
+        # Archiving or restoring leaves the location alone; skip the extra requests then.
+        old = self._climbs.get(climb.id)
+        if old is None or old.subsection_ids != climb.subsection_ids:
+            self._write_path(climb)
         self._climbs[climb.id] = climb
 
 

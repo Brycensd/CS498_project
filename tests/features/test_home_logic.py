@@ -6,9 +6,9 @@ from core.models import Ascent, AscentStyle, Climb, NewsPost, TagColor
 from features.home import logic
 
 CLIMBS = {
-    "easy": Climb("easy", "s1", 1, TagColor.YELLOW, "Red"),
-    "hard": Climb("hard", "s1", 6, TagColor.PURPLE, "Blue"),
-    "mid": Climb("mid", "s2", 4, TagColor.BLUE, "Green"),
+    "easy": Climb("easy", ("s1",), 1, TagColor.YELLOW, "Red"),
+    "hard": Climb("hard", ("s1",), 6, TagColor.PURPLE, "Blue"),
+    "mid": Climb("mid", ("s2",), 4, TagColor.BLUE, "Green"),
 }
 
 

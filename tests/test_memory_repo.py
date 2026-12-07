@@ -15,16 +15,72 @@ from core.models import Ascent, AscentStyle, Climb, Comment, NewsPost, TagColor,
 ASSETS = Path(__file__).resolve().parents[1] / "src" / "assets"
 
 
-def test_seed_has_four_numbered_sections_that_all_have_climbs():
+def test_seed_has_three_walls_split_into_sections():
     repo = seed_repositories().climbs
-    sections = repo.list_sections()
 
-    assert [s.number for s in sections] == list(range(1, 5))
-    for section in sections:
+    assert [w.name for w in repo.list_walls()] == ["Front Wall", "Middle Wall", "Back Wall"]
+    sections = repo.list_sections()
+    assert [s.id for s in sections] == [
+        "front1",
+        "front2",
+        "middle1",
+        "middle2",
+        "middle3",
+        "back1",
+        "back2",
+        "back3",
+    ]
+    # Middle 3 wraps around onto the Front Wall, and no single photo shows it.
+    middle3 = repo.get_section("middle3")
+    assert (middle3.also_on_wall_id, middle3.wall_image) == ("front", None)
+    names = {s.id: s.name for s in repo.list_subsections()}
+    assert names == {
+        "big30": "Big 30",
+        "xcubed": "xCubed",
+        "roof": "Roof",
+        "wave": "Wave",
+        "cubbywall": "Cubby Wall",
+        "slab": "Slab",
+        "eightdegree": "Eight Degree",
+        "vert": "Vert",
+        "shield": "Shield",
+        "split30": "Split 30",
+        "small30": "Small 30",
+        "deskwall": "Desk Wall",
+        "invertedkicker": "Inverted Kicker",
+        "scurve": "S-Curve",
+        "point": "The Point",
+        "tbpoint": "TB Point",
+        "triplebarrel": "Triple Barrel",
+        "sixty": "Sixty",
+        "corner": "Corner",
+    }
+
+
+def test_every_section_and_subsection_photo_is_on_disk():
+    repo = seed_repositories().climbs
+    for section in repo.list_sections():
+        assert section.wall_image is None or (ASSETS / section.wall_image).is_file(), section
+    for sub in repo.list_subsections():
+        assert (ASSETS / sub.image).is_file(), sub
+
+
+def test_every_section_has_climbs_and_every_climb_is_on_known_subsections():
+    repo = seed_repositories().climbs
+    section_of = {s.id: s.section_id for s in repo.list_subsections()}
+    for climb in repo.list_climbs():
+        assert climb.subsection_ids and all(s in section_of for s in climb.subsection_ids), climb
+    for section in repo.list_sections():
         climbs = repo.list_climbs(section.id)
         assert climbs
-        assert all(c.section_id == section.id for c in climbs)
-        assert section.wall_image == f"walls/section_{section.number}.jpg"
+        assert all(any(section_of[s] == section.id for s in c.subsection_ids) for c in climbs)
+
+
+def test_a_climb_crossing_sections_is_listed_in_both():
+    repo = seed_repositories().climbs
+    assert repo.get_climb("b3c6").subsection_ids == ("triplebarrel", "sixty")
+    assert "b3c6" in {c.id for c in repo.list_climbs("back2")}
+    assert "b3c6" in {c.id for c in repo.list_climbs("back3")}
 
 
 def test_seeded_grades_fall_inside_their_tag_range():
@@ -39,13 +95,15 @@ def test_every_tag_has_at_least_one_climb():
 
 def test_lookups_by_id():
     repo = seed_repositories().climbs
-    climb = repo.list_climbs("s3")[0]
+    climb = repo.list_climbs("back3")[0]
 
-    assert repo.get_section("s3").number == 3
+    assert repo.get_section("back3").number == 3
     assert repo.get_climb(climb.id) == climb
     assert repo.get_section("missing") is None
     assert repo.get_climb("missing") is None
-    assert len(repo.list_climbs()) == sum(len(repo.list_climbs(s.id)) for s in repo.list_sections())
+    assert repo.list_climbs("missing") == []
+    in_sections = {c.id for s in repo.list_sections() for c in repo.list_climbs(s.id)}
+    assert in_sections == {c.id for c in repo.list_climbs()}
 
 
 def test_ascents_filter_by_user_and_climb():
@@ -122,7 +180,7 @@ def test_user_update_replaces_by_id_and_rejects_unknown_ids():
 
 
 def test_climb_title_comes_from_hold_color():
-    climb = Climb("x", "s1", 2, TagColor.GREEN, "Blue")
+    climb = Climb("x", ("s1",), 2, TagColor.GREEN, "Blue")
     assert climb.title == "Blue holds"
 
 
@@ -135,27 +193,29 @@ def test_seeded_climbs_differ_by_hold_color_or_tag_within_a_section():
 
 def test_archived_climbs_leave_lists_but_can_still_be_looked_up():
     repo = seed_repositories().climbs
-    climb = repo.list_climbs("s1")[0]
+    climb = repo.list_climbs("back1")[0]
 
     repo.update_climb(replace(climb, archived_at=datetime(2026, 12, 4, tzinfo=UTC)))
 
-    assert climb.id not in [c.id for c in repo.list_climbs("s1")]
+    assert climb.id not in [c.id for c in repo.list_climbs("back1")]
     assert climb.id not in [c.id for c in repo.list_climbs()]
-    assert climb.id in [c.id for c in repo.list_climbs("s1", include_archived=True)]
+    assert climb.id in [c.id for c in repo.list_climbs("back1", include_archived=True)]
     assert repo.get_climb(climb.id).is_archived
 
     repo.update_climb(replace(climb, archived_at=None))  # restore
 
-    assert climb.id in [c.id for c in repo.list_climbs("s1")]
+    assert climb.id in [c.id for c in repo.list_climbs("back1")]
 
 
 def test_add_climb_and_update_unknown_climb():
     repo = seed_repositories().climbs
-    climb = Climb(id="new", section_id="s4", grade=3, tag=TagColor.WHITE, hold_color="Teal")
+    climb = Climb(
+        id="new", subsection_ids=("sixty",), grade=3, tag=TagColor.WHITE, hold_color="Teal"
+    )
 
     repo.add_climb(climb)
 
     assert repo.get_climb("new") == climb
-    assert climb in repo.list_climbs("s4")
+    assert climb in repo.list_climbs("back3")
     with pytest.raises(KeyError):
         repo.update_climb(replace(climb, id="missing"))

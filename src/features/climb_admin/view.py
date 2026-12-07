@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 import flet as ft
 
 from core.context import AppContext
+from core.layout import GymLayout
 from core.models import Climb, TagColor
 
 from . import logic
@@ -21,12 +22,13 @@ class ManageScreen:
 
     def __init__(self, ctx: AppContext) -> None:
         self._ctx = ctx
-        sections = ctx.repos.climbs.list_sections()
+        self._layout = GymLayout.load(ctx.repos.climbs)
+        sections = self._layout.sections
         self.section_dropdown = ft.Dropdown(
             label="Section",
             expand=True,
             value=sections[0].id if sections else None,
-            options=[ft.DropdownOption(key=s.id, text=s.name) for s in sections],
+            options=section_options(self._layout),
             on_select=lambda _e: self.refresh(),
         )
         self.add_button = ft.Button(
@@ -70,9 +72,10 @@ class ManageScreen:
         ] or [ft.ListTile(title=ft.Text("No archived climbs"))]
 
     def _tile(self, climb: Climb, subtitle: str, icon, tooltip: str, action) -> ft.Control:
+        # A section has several subsections, so say which part of it the climb is on.
         return ft.ListTile(
             title=ft.Text(climb.title),
-            subtitle=ft.Text(subtitle),
+            subtitle=ft.Text(f"{subtitle} · {self._layout.climb_path(climb)}"),
             trailing=ft.IconButton(
                 icon=icon, tooltip=tooltip, on_click=lambda _e, c=climb: action(c)
             ),
@@ -98,29 +101,36 @@ class ManageScreen:
         self._ctx.show_message(f"Restored {climb.title} ({climb.grade_label})")
 
     def open_add_form(self) -> AddClimbForm:
-        form = AddClimbForm(self._ctx, self.section_id, on_added=self._on_added)
+        form = AddClimbForm(self._ctx, self._layout, self.section_id, on_added=self._on_added)
         self._ctx.nav.push("Add climb", form.control)
         return form
 
     def _on_added(self, climb: Climb) -> None:
         # Show the section the climb went into, which may differ from the one picked here.
-        self.section_dropdown.value = climb.section_id
+        home = self._layout.home_section(climb)
+        if home is not None:
+            self.section_dropdown.value = home.id
         self.refresh()
 
 
 class AddClimbForm:
-    """Section, hold color, tag and grade. The grade choices follow the chosen tag."""
+    """Section, subsection, hold color, tag and grade. The subsection choices follow the
+    chosen section, and the grade choices follow the chosen tag."""
 
-    def __init__(self, ctx: AppContext, section_id: str | None, on_added) -> None:
+    def __init__(
+        self, ctx: AppContext, layout: GymLayout, section_id: str | None, on_added
+    ) -> None:
         self._ctx = ctx
+        self._layout = layout
         self._on_added = on_added
         self.section_dropdown = ft.Dropdown(
             label="Section",
             value=section_id,
-            options=[
-                ft.DropdownOption(key=s.id, text=s.name) for s in ctx.repos.climbs.list_sections()
-            ],
+            options=section_options(layout),
+            on_select=lambda _e: self.update_subsections(),
         )
+        self.subsection_dropdown = ft.Dropdown(label="Subsection", disabled=True)
+        self.update_subsections()
         self.hold_color_field = ft.TextField(
             label="Hold color",
             hint_text="e.g. Blue",
@@ -141,12 +151,22 @@ class AddClimbForm:
             spacing=12,
             controls=[
                 self.section_dropdown,
+                self.subsection_dropdown,
                 self.hold_color_field,
                 self.tag_dropdown,
                 self.grade_dropdown,
                 ft.Row(alignment=ft.MainAxisAlignment.END, controls=[self.save_button]),
             ],
         )
+
+    def update_subsections(self) -> None:
+        """Offer the chosen section's subsections; pick it when there is only one."""
+        section_id = self.section_dropdown.value
+        subs = self._layout.subsections_of(section_id) if section_id else []
+        self.subsection_dropdown.options = [ft.DropdownOption(key=s.id, text=s.name) for s in subs]
+        self.subsection_dropdown.disabled = not subs
+        if self.subsection_dropdown.value not in {s.id for s in subs}:
+            self.subsection_dropdown.value = subs[0].id if len(subs) == 1 else None
 
     @property
     def tag(self) -> TagColor | None:
@@ -162,13 +182,13 @@ class AddClimbForm:
             self.grade_dropdown.value = str(grades[0]) if len(grades) == 1 else None
 
     def save(self) -> None:
-        for field in (self.section_dropdown, self.tag_dropdown, self.grade_dropdown):
+        for field in (self.subsection_dropdown, self.tag_dropdown, self.grade_dropdown):
             field.error_text = None
         self.hold_color_field.error = None
         grade = self.grade_dropdown.value
         try:
             climb = logic.new_climb(
-                self.section_dropdown.value,
+                self.subsection_dropdown.value,
                 self.hold_color_field.value or "",
                 self.tag,
                 int(grade) if grade else None,
@@ -178,7 +198,7 @@ class AddClimbForm:
                 self.hold_color_field.error = str(err)
             else:
                 fields = {
-                    "section": self.section_dropdown,
+                    "subsection": self.subsection_dropdown,
                     "tag": self.tag_dropdown,
                     "grade": self.grade_dropdown,
                 }
@@ -188,6 +208,16 @@ class AddClimbForm:
         self._ctx.nav.pop()
         self._on_added(climb)
         self._ctx.show_message(f"Added {climb.title} ({climb.grade_label})")
+
+
+def section_options(layout: GymLayout) -> list[ft.DropdownOption]:
+    """Sections in gym order, labeled like "Back 1 (S-Curve · The Point)"."""
+    return [
+        ft.DropdownOption(
+            key=s.id, text=f"{layout.section_label(s)} ({layout.subsection_names(s)})"
+        )
+        for s in layout.sections
+    ]
 
 
 def heading(text: str) -> ft.Control:

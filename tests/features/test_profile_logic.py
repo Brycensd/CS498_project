@@ -2,14 +2,20 @@ from datetime import UTC, datetime
 
 import pytest
 
-from core.models import Ascent, AscentStyle, Climb, Section, TagColor, User
+from core.layout import GymLayout
+from core.models import Ascent, AscentStyle, Climb, Section, Subsection, TagColor, User, Wall
 from features.profile import logic
 
-V3 = Climb("c3", "s1", 3, TagColor.WHITE, "Blue")
-V5 = Climb("c5", "s2", 5, TagColor.BLACK, "Green")
-V5B = Climb("c5b", "s1", 5, TagColor.BLUE, "Red")
+V3 = Climb("c3", ("a",), 3, TagColor.WHITE, "Blue")
+V5 = Climb("c5", ("b",), 5, TagColor.BLACK, "Green")
+V5B = Climb("c5b", ("a",), 5, TagColor.BLUE, "Red")
 CLIMBS = {c.id: c for c in (V3, V5, V5B)}
-SECTIONS = [Section("s2", "g", 2, "Section 2"), Section("s1", "g", 1, "Section 1")]
+# Section 1 holds subsection "a" (Arete), section 2 holds "b" (Bulge); listed out of order.
+LAYOUT = GymLayout(
+    [Wall("w", "g", "Back Wall", "Back", 1)],
+    [Section("s2", "w", 2), Section("s1", "w", 1)],
+    [Subsection("b", "s2", "Bulge", 1), Subsection("a", "s1", "Arete", 1)],
+)
 
 
 def ascent(aid: str, climb_id: str, day: int, style=AscentStyle.SEND) -> Ascent:
@@ -35,13 +41,13 @@ def test_top_send_is_hardest_and_earliest_on_a_tie():
 def test_labels():
     send = logic.Send(ascent("a", "c5", 3, AscentStyle.FLASH), V5)
     assert logic.send_label(send) == "Flash · Oct 3"
-    assert logic.climb_label(V5, {"s2": "Section 2"}) == "Section 2 · Green holds · V5"
+    assert logic.climb_label(V5, "Bulge") == "Bulge · Green holds · V5"
 
 
-def test_climb_choices_ordered_by_section_then_grade():
-    choices = logic.climb_choices(CLIMBS.values(), SECTIONS)
+def test_climb_choices_ordered_along_the_gym_then_by_grade():
+    choices = logic.climb_choices(CLIMBS.values(), LAYOUT)
     assert [cid for cid, _ in choices] == ["c3", "c5b", "c5"]
-    assert choices[0][1] == "Section 1 · Blue holds · V3 (White tag)"
+    assert choices[0][1] == "Arete · Blue holds · V3 (White tag)"
 
 
 def test_new_ascent_gets_a_fresh_id():

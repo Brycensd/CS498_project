@@ -28,15 +28,19 @@ def grade_choices(tag: TagColor) -> list[int]:
 
 
 def new_climb(
-    section_id: str | None,
+    subsection_id: str | None,
     hold_color: str,
     tag: TagColor | None,
     grade: int | None,
     climb_id: str | None = None,
 ) -> Climb:
-    """Check the add-climb form and build the climb, or raise ClimbFormError."""
-    if not section_id:
-        raise ClimbFormError("section", "Choose a section")
+    """Check the add-climb form and build the climb, or raise ClimbFormError.
+
+    Simplification: the form places a climb in one subsection. The model allows a climb to
+    cross several (subsection_ids); picking a multi-subsection path can be added later.
+    """
+    if not subsection_id:
+        raise ClimbFormError("subsection", "Choose a subsection")
     color = " ".join(hold_color.split()).title()  # "  light  blue " -> "Light Blue"
     if not color:
         raise ClimbFormError("hold_color", "Enter the hold color")
@@ -50,7 +54,7 @@ def new_climb(
         raise ClimbFormError("grade", f"A {tag} tag is {tag.range_label}")
     return Climb(
         id=climb_id or new_id(),
-        section_id=section_id,
+        subsection_ids=(subsection_id,),
         grade=grade,
         tag=tag,
         hold_color=color,
