@@ -10,6 +10,7 @@ from core.context import AppContext
 from core.events import ProfileRequested, ProfileUpdated
 from core.layout import GymLayout
 from core.models import AscentStyle, Climb, TagColor, User
+from core.tag_colors import TAG_COLORS, climber_tag, tag_ring
 
 from . import logic
 
@@ -145,9 +146,12 @@ class ProfileScreen:
     def refresh(self) -> None:
         """Redraw everything from the repositories. Flet re-renders after the click handler."""
         user = self.user
+        history = logic.sends(
+            self._ctx.repos.ascents.list_for_user(user.id), self._ctx.repos.climbs.get_climb
+        )
         bio = user.bio or ("Add a short bio with Edit profile" if self.is_me else "")
         self.header.controls = [
-            avatar(user),
+            avatar(user, climber_tag(s.climb for s in history)),
             ft.Text(user.display_name, theme_style=ft.TextThemeStyle.HEADLINE_SMALL),
             ft.Text(
                 bio,
@@ -160,9 +164,6 @@ class ProfileScreen:
         if self.is_me and not self.edit_form.visible:
             self.header.controls.append(self.edit_button)
 
-        history = logic.sends(
-            self._ctx.repos.ascents.list_for_user(user.id), self._ctx.repos.climbs.get_climb
-        )
         best = logic.top_send(history)
         self.top_send.controls = [self._send_tile(best) if best else ft.Text("No sends yet")]
         self.history.controls = [self._send_tile(s) for s in history] or [
@@ -239,27 +240,12 @@ class ProfileScreen:
         self._ctx.show_message("Climb logged")
 
 
-# Badge (background, text) colors per difficulty tag. Backgrounds match the sections
-# feature's TAG_SWATCHES (features can't import each other); text is dark on light tags so
-# the grade stays readable. Keep the two tables in step if a shade changes.
-TAG_BADGE_COLORS: dict[TagColor, tuple[ft.Colors, ft.Colors]] = {
-    TagColor.RED: (ft.Colors.RED, ft.Colors.WHITE),
-    TagColor.YELLOW: (ft.Colors.YELLOW, ft.Colors.BLACK),
-    TagColor.GREEN: (ft.Colors.GREEN, ft.Colors.WHITE),
-    TagColor.WHITE: (ft.Colors.WHITE, ft.Colors.BLACK),
-    TagColor.BLUE: (ft.Colors.BLUE, ft.Colors.WHITE),
-    TagColor.BLACK: (ft.Colors.BLACK, ft.Colors.WHITE),
-    TagColor.PURPLE: (ft.Colors.PURPLE_800, ft.Colors.WHITE),
-    TagColor.ORANGE: (ft.Colors.ORANGE, ft.Colors.BLACK),
-    TagColor.PINK: (ft.Colors.PINK, ft.Colors.WHITE),
-}
-
 BADGE_SIZE = 40
 
 
 def grade_badge(climb: Climb) -> ft.Control:
     """A circle in the climb's tag color showing its V-grade, e.g. "V5" on black."""
-    background, text = TAG_BADGE_COLORS[climb.tag]
+    background, text = TAG_COLORS[climb.tag]
     return ft.Container(
         width=BADGE_SIZE,
         height=BADGE_SIZE,
@@ -277,11 +263,16 @@ def heading(text: str) -> ft.Control:
     return ft.Text(text, theme_style=ft.TextThemeStyle.TITLE_LARGE)
 
 
-def avatar(user: User) -> ft.CircleAvatar:
-    # The initials sit behind the picture, so they show when there is no picture or it
-    # fails to load.
-    return ft.CircleAvatar(
+def avatar(user: User, tag: TagColor | None = None) -> ft.Container:
+    """The profile picture in a ring of the climber's color (climber_tag); no ring before
+    their first send. The initials behind the picture, which show when there is no picture
+    or it fails to load, sit on that color too."""
+    fill, text = TAG_COLORS[tag] if tag is not None else (None, None)
+    circle = ft.CircleAvatar(
         radius=AVATAR_RADIUS,
         foreground_image_src=user.avatar,
+        bgcolor=fill,
+        color=text,
         content=ft.Text(logic.initials(user.display_name), size=AVATAR_RADIUS * 0.6),
     )
+    return tag_ring(circle, tag)

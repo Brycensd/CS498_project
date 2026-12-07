@@ -7,7 +7,8 @@ import flet as ft
 
 from core.context import AppContext
 from core.events import ProfileRequested, ProfileUpdated, SignInRequested
-from core.models import NewsPost, User
+from core.models import NewsPost, TagColor, User
+from core.tag_colors import TAG_COLORS, climber_tag, tag_ring
 
 from . import logic
 
@@ -46,13 +47,15 @@ def profile_header(ctx: AppContext, user: User) -> ft.Column:
     """Name, picture, hardest send and a View profile button, stacked and centered."""
     # Archived climbs too: a send still counts after the climb is taken down.
     climbs = {c.id: c for c in ctx.repos.climbs.list_climbs(include_archived=True)}
-    best = logic.hardest_send(ctx.repos.ascents.list_for_user(user.id), climbs)
+    ascents = ctx.repos.ascents.list_for_user(user.id)
+    best = logic.hardest_send(ascents, climbs)
+    tag = climber_tag(climbs[a.climb_id] for a in ascents if a.climb_id in climbs)
     return ft.Column(
         horizontal_alignment=ft.CrossAxisAlignment.CENTER,
         spacing=12,
         controls=[
             ft.Text(user.display_name, theme_style=ft.TextThemeStyle.HEADLINE_SMALL),
-            avatar(user),
+            avatar(user, tag),
             ft.Column(
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 spacing=0,
@@ -99,14 +102,19 @@ def guest_header(ctx: AppContext) -> ft.Column:
     )
 
 
-def avatar(user: User) -> ft.CircleAvatar:
-    # The initials sit behind the picture, so they show when there is no picture or it
-    # fails to load.
-    return ft.CircleAvatar(
+def avatar(user: User, tag: TagColor | None = None) -> ft.Container:
+    """The profile picture in a ring of the climber's color (climber_tag); no ring before
+    their first send. The initials behind the picture, which show when there is no picture
+    or it fails to load, sit on that color too."""
+    fill, text = TAG_COLORS[tag] if tag is not None else (None, None)
+    circle = ft.CircleAvatar(
         radius=AVATAR_RADIUS,
         foreground_image_src=user.avatar,
+        bgcolor=fill,
+        color=text,
         content=ft.Text(logic.initials(user.display_name), size=AVATAR_RADIUS * 0.6),
     )
+    return tag_ring(circle, tag)
 
 
 def news_card(post: NewsPost) -> ft.Control:

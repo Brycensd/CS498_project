@@ -5,6 +5,7 @@ from dataclasses import replace
 import flet as ft
 
 from core.memory_repo import InMemoryAscentRepository
+from core.tag_colors import TAG_COLORS
 from features.leaderboard import view
 
 
@@ -47,6 +48,18 @@ def test_tiles_show_rank_count_and_climbs(ctx):
     assert [t.leading.content.value for t in tiles] == [str(n) for n in range(1, len(tiles) + 1)]
     assert me.trailing.value == "2 climbs"
     assert me.subtitle.value == "Green holds (Triple Barrel), Yellow holds (S-Curve to The Point)"
+
+
+def test_rank_circles_use_each_climbers_hardest_tag(ctx):
+    tiles = [c for c in view.build_view(ctx).controls if isinstance(c, ft.ListTile)]
+    by_name = {t.title.value: t.leading for t in tiles}
+
+    me = by_name["Daniel Woods (you)"]  # Pink-tag V8s
+    assert (me.bgcolor, me.content.color) == (ft.Colors.PINK, ft.Colors.WHITE)
+    gus = by_name["Gus Moreno"]  # one Red-tag V0
+    assert gus.bgcolor == ft.Colors.RED
+    for tile in tiles:
+        assert tile.leading.bgcolor in {bg for bg, _ in TAG_COLORS.values()}
 
 
 def test_empty_leaderboard_shows_message(ctx):

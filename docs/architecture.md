@@ -16,6 +16,8 @@ src/
                           Comment, User, NewsPost
     layout.py             GymLayout: walls/sections/subsections lookups and the labels
                           that say where a climb is ("S-Curve to The Point · Back 1")
+    tag_colors.py         TAG_COLORS (on-screen color per difficulty tag), climber_tag
+                          (a climber's color: their hardest send's tag) and tag_ring
     repositories.py       repository interfaces (Protocols) + Repositories bundle
     memory_repo.py        in-memory implementation, seeded with the three walls and
                           their sections, placeholder climbs, a demo user, their sends

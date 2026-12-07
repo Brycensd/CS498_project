@@ -4,7 +4,8 @@ import flet as ft
 
 from core.events import ProfileRequested, ProfileUpdated
 from core.memory_repo import DEMO_USER_ID
-from core.models import TagColor, User
+from core.models import User
+from core.tag_colors import TAG_COLORS
 from features.profile import logic, view
 
 
@@ -37,15 +38,30 @@ def test_shows_name_bio_and_hardest_send(ctx):
 
 
 def test_grade_badges_use_the_climbs_tag_color(ctx):
-    assert set(view.TAG_BADGE_COLORS) == set(TagColor)
     screen = my_screen(ctx)
     history = logic.sends(ctx.repos.ascents.list_for_user(DEMO_USER_ID), ctx.repos.climbs.get_climb)
     for tile, send in zip(screen.history.controls, history, strict=True):
-        assert tile.leading.bgcolor == view.TAG_BADGE_COLORS[send.climb.tag][0]
+        assert tile.leading.bgcolor == TAG_COLORS[send.climb.tag][0]
         assert tile.leading.content.value == send.climb.grade_label
     # Top send b1c5 is a Pink-tag V8.
     top = screen.top_send.controls[0].leading
     assert (top.bgcolor, top.content.color) == (ft.Colors.PINK, ft.Colors.WHITE)
+
+
+def test_avatar_wears_the_color_of_the_hardest_send(ctx):
+    ring = my_screen(ctx).header.controls[0]
+    # The demo user's hardest sends are Pink-tag V8s.
+    assert ring.bgcolor == ft.Colors.PINK
+    circle = ring.content
+    assert isinstance(circle, ft.CircleAvatar)
+    assert (circle.bgcolor, circle.color) == (ft.Colors.PINK, ft.Colors.WHITE)
+    assert circle.foreground_image_src == "avatars/daniel_woods.png"
+
+
+def test_avatar_has_no_ring_before_the_first_send(ctx):
+    ctx.current_user = User("new", "New Climber")
+    ring = my_screen(ctx).header.controls[0]
+    assert ring.bgcolor is None and ring.content.bgcolor is None
 
 
 def test_edit_and_save_updates_repo_current_user_and_notifies(ctx):

@@ -29,8 +29,11 @@ def test_header_stacks_name_then_picture_then_hardest_send(ctx):
 
     name, picture, send, _profile_button = header.controls
     assert name.value == "Daniel Woods"
-    assert isinstance(picture, ft.CircleAvatar)
-    assert picture.foreground_image_src == "avatars/daniel_woods.png"
+    # A ring in the color of the hardest send (Pink-tag V8s) around the picture.
+    assert picture.bgcolor == ft.Colors.PINK
+    assert isinstance(picture.content, ft.CircleAvatar)
+    assert picture.content.foreground_image_src == "avatars/daniel_woods.png"
+    assert picture.content.bgcolor == ft.Colors.PINK
     assert texts(send) == ["Hardest send", "V8"]
 
 
@@ -66,8 +69,9 @@ def test_new_climber_without_picture_or_sends(ctx):
     header = view.build_view(ctx).controls[0]
 
     picture = header.controls[1]
-    assert picture.foreground_image_src is None
-    assert picture.content.value == "NC"
+    assert picture.bgcolor is None  # no ring before the first send
+    assert picture.content.foreground_image_src is None
+    assert picture.content.content.value == "NC"
     assert "No sends yet" in texts(header)
 
 
