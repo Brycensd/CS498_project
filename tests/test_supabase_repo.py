@@ -303,3 +303,30 @@ def test_update_unknown_climb_raises(client):
     with pytest.raises(KeyError):
         repo.update_climb(Climb(id="missing", subsection_ids=("a",), grade=0, tag=TagColor.RED,
                                 hold_color="Red"))  # fmt: skip
+
+
+def test_section_photo_and_subsection_edits_send_only_their_columns(client):
+    repo = SupabaseClimbRepository(client)
+    section = repo.get_section("s1")
+    sub = next(s for s in repo.list_subsections() if s.id == "b")
+
+    repo.update_section(replace(section, wall_image="new.jpg"))
+    repo.update_subsection(replace(sub, name="Big Bulge", image="b.jpg"))
+
+    row = next(r for r in client.tables["sections"] if r["id"] == "s1")
+    assert row["wall_image"] == "new.jpg" and row["wall_id"] == "front"
+    row = next(r for r in client.tables["subsections"] if r["id"] == "b")
+    assert (row["name"], row["image"], row["section_id"]) == ("Big Bulge", "b.jpg", "s1")
+    # Served from memory without a reload, and read back the same by a fresh repository.
+    assert repo.get_section("s1").wall_image == "new.jpg"
+    fresh = SupabaseClimbRepository(client)
+    assert next(s for s in fresh.list_subsections() if s.id == "b").name == "Big Bulge"
+
+
+def test_unknown_section_or_subsection_raises(client):
+    repo = SupabaseClimbRepository(client)
+    with pytest.raises(KeyError):
+        repo.update_section(replace(repo.get_section("s1"), id="missing"))
+    sub = repo.list_subsections()[0]
+    with pytest.raises(KeyError):
+        repo.update_subsection(replace(sub, id="missing"))

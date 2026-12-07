@@ -135,3 +135,75 @@ def tab_labels(ctx, role):
 def test_manage_tab_appears_for_employees_but_not_members(ctx):
     assert "Manage" not in tab_labels(ctx, Role.MEMBER)
     assert "Manage" in tab_labels(ctx, Role.EMPLOYEE)
+
+
+def test_tapping_a_climb_opens_it_filled_in_and_saves_changes(ctx):
+    screen = view.ManageScreen(ctx)
+    climb = min(ctx.repos.climbs.list_climbs("front1"), key=lambda c: (c.grade, c.title))
+    before = len(ctx.repos.climbs.list_climbs(include_archived=True))
+
+    form = screen.active_list.controls[0].on_click(None)
+
+    assert ctx.nav.stack[-1][0] == "Edit climb"
+    assert form.save_button.content == "Save changes"
+    assert form.section_dropdown.value == "front1"
+    assert form.subsection_dropdown.value == climb.subsection_ids[0]
+    assert form.hold_color_field.value == climb.hold_color
+    assert form.tag_dropdown.value == climb.tag.value
+    assert form.grade_dropdown.value == str(climb.grade)
+
+    form.hold_color_field.value = "lime"
+    form.save()
+
+    assert ctx.nav.stack == []
+    saved = ctx.repos.climbs.get_climb(climb.id)
+    assert saved.hold_color == "Lime" and saved.grade == climb.grade
+    assert len(ctx.repos.climbs.list_climbs(include_archived=True)) == before  # no new climb
+    assert "Lime holds" in titles(screen.active_list)
+
+
+def test_moving_a_climb_to_another_section_shows_it_there(ctx):
+    screen = view.ManageScreen(ctx)
+    climb = ctx.repos.climbs.list_climbs("front1")[0]
+
+    form = screen.open_edit_form(climb)
+    form.section_dropdown.value = "back3"
+    form.update_subsections()
+    form.subsection_dropdown.value = "corner"
+    form.save()
+
+    assert ctx.repos.climbs.get_climb(climb.id).subsection_ids == ("corner",)
+    assert climb.id not in [c.id for c in ctx.repos.climbs.list_climbs("front1")]
+    assert screen.section_id == "back3"
+
+
+def test_edit_section_renames_a_subsection_and_updates_the_labels(ctx):
+    screen = view.ManageScreen(ctx)
+    screen.section_dropdown.value = "back1"
+    screen.refresh()
+
+    form = screen.open_section_form()
+    assert ctx.nav.stack[-1][0] == "Edit Back 1"
+    form.photo_field.value = "walls/back/new.jpg"
+    form.name_fields["point"].value = "The Tip"
+    form.save()
+
+    assert ctx.repos.climbs.get_section("back1").wall_image == "walls/back/new.jpg"
+    option = next(o for o in screen.section_dropdown.options if o.key == "back1")
+    assert option.text == "Back 1 (S-Curve · The Tip)"
+    assert any("The Tip" in tile.subtitle.value for tile in screen.active_list.controls)
+
+
+def test_edit_section_shows_a_bad_name_and_saves_nothing(ctx):
+    screen = view.ManageScreen(ctx)
+    screen.section_dropdown.value = "back1"
+    form = screen.open_section_form()
+    depth = len(ctx.nav.stack)
+
+    form.name_fields["point"].value = "S-Curve"
+    form.save()
+
+    assert form.name_fields["point"].error.startswith("Same name")
+    assert len(ctx.nav.stack) == depth
+    names = {s.name for s in ctx.repos.climbs.list_subsections() if s.section_id == "back1"}
+    assert names == {"S-Curve", "The Point"}
