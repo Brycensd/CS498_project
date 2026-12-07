@@ -216,6 +216,24 @@ class SupabaseClimbRepository:
         self._load()
         return list(self._subsections.values())
 
+    def update_section(self, section: Section) -> None:
+        # Only the photo is sent: the database lets staff update that column alone.
+        self._load()
+        self._update_row("sections", section.id, {"wall_image": section.wall_image})
+        self._sections[section.id] = section
+
+    def update_subsection(self, subsection: Subsection) -> None:
+        self._load()
+        values = {"name": subsection.name, "image": subsection.image}
+        self._update_row("subsections", subsection.id, values)
+        self._subsections[subsection.id] = subsection
+
+    def _update_row(self, table: str, row_id: str, values: Row) -> None:
+        rows = self._client.table(table).update(values).eq("id", row_id).execute().data
+        if not rows:
+            # Unknown id, or the row-level rules refused the update (not staff).
+            raise KeyError(row_id)
+
     def list_climbs(
         self, section_id: str | None = None, include_archived: bool = False
     ) -> list[Climb]:

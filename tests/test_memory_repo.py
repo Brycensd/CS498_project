@@ -219,3 +219,22 @@ def test_add_climb_and_update_unknown_climb():
     assert climb in repo.list_climbs("back3")
     with pytest.raises(KeyError):
         repo.update_climb(replace(climb, id="missing"))
+
+
+def test_update_section_photo_and_subsection_name():
+    repo = seed_repositories().climbs
+    order = [s.id for s in repo.list_sections()]
+    section = repo.get_section("back1")
+    sub = next(s for s in repo.list_subsections() if s.id == "point")
+
+    repo.update_section(replace(section, wall_image="walls/new.jpg"))
+    repo.update_subsection(replace(sub, name="The Tip", image=None))
+
+    assert repo.get_section("back1").wall_image == "walls/new.jpg"
+    assert [s.id for s in repo.list_sections()] == order  # still in wall order
+    renamed = next(s for s in repo.list_subsections() if s.id == "point")
+    assert renamed.name == "The Tip" and renamed.image is None
+    with pytest.raises(KeyError):
+        repo.update_section(replace(section, id="missing"))
+    with pytest.raises(KeyError):
+        repo.update_subsection(replace(sub, id="missing"))

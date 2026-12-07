@@ -60,6 +60,18 @@ class InMemoryClimbRepository:
     def list_subsections(self) -> list[Subsection]:
         return list(self._subsections)
 
+    def update_section(self, section: Section) -> None:
+        if section.id not in self._sections:
+            raise KeyError(section.id)
+        self._sections[section.id] = section  # same key, so the wall order is kept
+
+    def update_subsection(self, subsection: Subsection) -> None:
+        for i, old in enumerate(self._subsections):
+            if old.id == subsection.id:
+                self._subsections[i] = subsection
+                return
+        raise KeyError(subsection.id)
+
     def list_climbs(
         self, section_id: str | None = None, include_archived: bool = False
     ) -> list[Climb]:

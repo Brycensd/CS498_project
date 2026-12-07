@@ -44,6 +44,19 @@ class ClimbRepository(Protocol):
         """Every subsection, in no particular order."""
         ...
 
+    def update_section(self, section: Section) -> None:
+        """Replace the stored section that has section.id. Raises KeyError for an unknown id.
+
+        Staff change only the photo (wall_image) through the app; the layout itself (walls,
+        numbering) is edited in the Supabase dashboard.
+        """
+        ...
+
+    def update_subsection(self, subsection: Subsection) -> None:
+        """Replace the stored subsection that has subsection.id (name and photo). Raises
+        KeyError for an unknown id."""
+        ...
+
     def list_climbs(
         self, section_id: str | None = None, include_archived: bool = False
     ) -> list[Climb]:
