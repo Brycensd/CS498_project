@@ -1,9 +1,12 @@
 """Core navigation and shell behavior, using a minimal stand-in for ft.Page."""
 
+from dataclasses import replace
+
 import flet as ft
 import pytest
 
 from core.feature import Feature
+from core.models import Role
 from core.navigation import PageNavigator
 from core.registry import LoadError
 from core.shell import AppShell
@@ -161,6 +164,29 @@ def _texts(control: ft.Control) -> list[str]:
     return found
 
 
+@pytest.mark.parametrize(
+    ("role", "tabs"),
+    [(Role.GUEST, ["A", "B"]), (Role.MEMBER, ["A", "B"]),
+     (Role.EMPLOYEE, ["A", "B", "Staff"]), (Role.ADMIN, ["A", "B", "Staff"])],
+)  # fmt: skip
+def test_tab_with_min_role_is_shown_only_to_that_role_and_higher(ctx, role, tabs):
+    set_up = []
+    staff = Feature(
+        id="staff",
+        title="Staff",
+        icon=ft.Icons.STAR,
+        build_view=lambda _ctx: ft.Text("staff"),
+        setup=lambda _ctx: set_up.append("staff"),
+        min_role=Role.EMPLOYEE,
+    )
+    ctx.current_user = None if role is Role.GUEST else replace(ctx.current_user, role=role)
+    page = FakePage()
+    AppShell(page, ctx, [feature("a"), feature("b"), staff]).mount()
+
+    assert [d.label for d in page.views[0].navigation_bar.destinations] == tabs
+    assert set_up == ["staff"]  # set up for everyone, like a feature without a tab
+
+
 def test_signing_in_or_out_rebuilds_the_tabs_from_the_first_one(ctx):
     builds = []
     page = FakePage()
@@ -181,3 +207,26 @@ def test_signing_in_or_out_rebuilds_the_tabs_from_the_first_one(ctx):
     assert builds == [ctx.repos.users.get("u1"), None]  # rebuilt as a guest
     assert page.views[0].navigation_bar.selected_index == 0
     assert page.updates == updates + 1
+
+
+def test_staff_tab_follows_who_is_signed_in(ctx):
+    staff = Feature(
+        id="staff",
+        title="Staff",
+        icon=ft.Icons.STAR,
+        build_view=lambda _ctx: ft.Text("staff"),
+        min_role=Role.EMPLOYEE,
+    )
+    employee = replace(ctx.current_user, role=Role.EMPLOYEE)
+    ctx.current_user = None
+    page = FakePage()
+    AppShell(page, ctx, [feature("a"), feature("b"), staff]).mount()
+
+    def tabs():
+        return [d.label for d in page.views[0].navigation_bar.destinations]
+
+    assert tabs() == ["A", "B"]
+    ctx.set_user(employee)
+    assert tabs() == ["A", "B", "Staff"]
+    ctx.set_user(None)
+    assert tabs() == ["A", "B"]

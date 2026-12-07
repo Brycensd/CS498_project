@@ -44,7 +44,8 @@ def build_view(ctx: AppContext) -> ft.Control:
 
 def profile_header(ctx: AppContext, user: User) -> ft.Column:
     """Name, picture, hardest send and a View profile button, stacked and centered."""
-    climbs = {c.id: c for c in ctx.repos.climbs.list_climbs()}
+    # Archived climbs too: a send still counts after the climb is taken down.
+    climbs = {c.id: c for c in ctx.repos.climbs.list_climbs(include_archived=True)}
     best = logic.hardest_send(ctx.repos.ascents.list_for_user(user.id), climbs)
     return ft.Column(
         horizontal_alignment=ft.CrossAxisAlignment.CENTER,

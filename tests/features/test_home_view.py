@@ -1,6 +1,7 @@
 """Home page content, checked without a UI."""
 
 from dataclasses import replace
+from datetime import UTC, datetime
 
 import flet as ft
 
@@ -85,3 +86,14 @@ def test_guest_sees_a_sign_in_button_above_the_news(ctx):
     assert news_heading.value == "News"
     header.controls[-1].on_click(None)  # Sign in
     assert requests == [SignInRequested()]
+
+
+def test_hardest_send_still_counts_after_its_climb_is_archived(ctx):
+    climbs = ctx.repos.climbs
+    for climb in climbs.list_climbs():
+        if climb.grade == 8:
+            climbs.update_climb(replace(climb, archived_at=datetime(2026, 12, 4, tzinfo=UTC)))
+
+    send = view.build_view(ctx).controls[0].controls[2]
+
+    assert texts(send) == ["Hardest send", "V8"]

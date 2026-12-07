@@ -6,6 +6,8 @@ from typing import TYPE_CHECKING
 
 import flet as ft
 
+from core.models import Role
+
 if TYPE_CHECKING:
     from core.context import AppContext
 
@@ -27,3 +29,6 @@ class Feature:
     # open its screens with ctx.nav.push when another feature asks through an event (e.g.
     # the profile screen, opened from the home page).
     show_tab: bool = True
+    # The tab is shown only to people with this role or higher (see Role.at_least), e.g.
+    # Role.EMPLOYEE for staff tools. Its setup hook runs for everyone.
+    min_role: Role = Role.GUEST

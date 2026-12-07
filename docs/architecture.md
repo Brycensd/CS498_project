@@ -92,6 +92,11 @@ Each climb has three separate difficulty/appearance fields:
   Pink V8+. The ranges live in one table, `TAG_GRADE_RANGES` in `core/models.py`.
 - `hold_color` - any color; unrelated to the tag.
 
+Staff take climbs down by setting `archived_at` (saved with `update_climb`) instead of
+deleting them, so their ascents survive. `list_climbs()` leaves archived climbs out unless
+called with `include_archived=True`; `get_climb()` always finds them, so ascent history and
+the leaderboard keep working. Use `include_archived=True` when counting past sends.
+
 ### Where a climb is
 
 The gym's layout is three levels: a `Wall` (Front, Middle, Back) has numbered `Section`s
@@ -114,7 +119,9 @@ both, so moving photos to a server later does not change the model.
 with `_`, reads its `FEATURE`, and sorts by `(order, title)`. Each feature becomes one
 `NavigationBar` destination, unless it sets `Feature(..., show_tab=False)`: such a feature
 gets no tab but its `setup` hook still runs, so it can open screens with `ctx.nav.push` in
-response to an event (the profile screen works this way). The counts below are of tabs.
+response to an event (the profile screen works this way). `Feature(..., min_role=Role.EMPLOYEE)`
+shows the tab only to that role and higher (staff tools); its `setup` hook still runs for
+everyone. The counts below are of tabs.
 
 - **0 features** - the shell shows a "no features" message (plus any load errors).
 - **1 feature** - no `NavigationBar` (Flutter requires 2+ destinations); the view fills the
@@ -167,7 +174,7 @@ app.
    feature's View Section button already works this way: it publishes `SectionRequested`,
    and the sections feature, which subscribes in its `setup` hook, opens the page.
 3. **Tab bar on detail screens** - currently hidden (full-screen detail). Keep?
-4. **Data backend** - Supabase (schema in `supabase/migrations/`). Still open: the access
-   rules let any client with the anon key write until Supabase Auth replaces the demo user.
+4. **Data backend** - Supabase (schema in `supabase/migrations/`). Writes need a signed-in
+   account: your own ascents, comments and profile, and climbs only as an employee or admin.
    `flet build` packages `src/.env`, so an APK talks to whichever project that file names.
 5. **Python version** - the team should all use the same local version (3.12 recommended).

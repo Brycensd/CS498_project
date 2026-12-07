@@ -44,12 +44,28 @@ class ClimbRepository(Protocol):
         """Every subsection, in no particular order."""
         ...
 
-    def list_climbs(self, section_id: str | None = None) -> list[Climb]:
+    def list_climbs(
+        self, section_id: str | None = None, include_archived: bool = False
+    ) -> list[Climb]:
         """Climbs touching any subsection of one section, or all climbs when section_id is
-        None. A climb that crosses into another section is listed for both."""
+        None. A climb that crosses into another section is listed for both.
+
+        Archived climbs are left out unless include_archived is True.
+        """
         ...
 
-    def get_climb(self, climb_id: str) -> Climb | None: ...
+    def get_climb(self, climb_id: str) -> Climb | None:
+        """Any climb by id, archived or not, so old ascents can still be looked up."""
+        ...
+
+    def add_climb(self, climb: Climb) -> None: ...
+
+    def update_climb(self, climb: Climb) -> None:
+        """Replace the stored climb that has climb.id. Raises KeyError for an unknown id.
+
+        Archive a climb by saving it with archived_at set; restore it with None.
+        """
+        ...
 
 
 class AscentRepository(Protocol):

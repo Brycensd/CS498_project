@@ -15,6 +15,8 @@ Read [docs/architecture.md](docs/architecture.md) first. Setup steps are in the
    - `ctx.repos.*` for all data access,
    - `ctx.nav.push(title, control)` to open a detail screen (back button is handled),
    - `ctx.show_message(text)` for a snackbar,
+   - `ctx.confirm(title, text, confirm_label, on_confirm)` to ask before something
+     destructive (on_confirm runs only if the user confirms),
    - `ctx.events` to notify or listen to other features,
    - `ctx.current_user` for the signed-in user (`None` for a guest; publish
      `SignInRequested` to send a guest to the sign-in screen),

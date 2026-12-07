@@ -87,8 +87,9 @@ accounts are members. Without signing in you are a guest and can only browse.
 - The sign-in is saved on the device (`~/.climbing-gym/session.json` on a computer), so
   the app remembers you until you sign out from your profile.
 
-The database only lets you write as yourself (your ascents, comments and profile); see
-`supabase/migrations/20261205000000_accounts.sql`. The seeded climbers (Daniel Woods and
+The database only lets you write as yourself (your ascents, comments and profile), and
+only employees and admins can add or archive climbs; see
+`supabase/migrations/20261205000000_accounts.sql` and `20261206000000_staff_climb_writes.sql`. The seeded climbers (Daniel Woods and
 the others) have no accounts; they stay as sample data for the leaderboard.
 
 ## Test and lint

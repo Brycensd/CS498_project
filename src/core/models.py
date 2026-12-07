@@ -126,6 +126,13 @@ class Climb:
     tag: TagColor  # difficulty tag; its range should contain `grade`
     hold_color: str  # any color, unrelated to the tag, e.g. "Pink"
     image: str | None = None
+    # When staff took the climb down. Archived climbs leave climb lists but keep their
+    # ascents, so history and the leaderboard still count them.
+    archived_at: datetime | None = None
+
+    @property
+    def is_archived(self) -> bool:
+        return self.archived_at is not None
 
     @property
     def title(self) -> str:

@@ -60,12 +60,26 @@ class InMemoryClimbRepository:
     def list_subsections(self) -> list[Subsection]:
         return list(self._subsections)
 
-    def list_climbs(self, section_id: str | None = None) -> list[Climb]:
-        climbs = self._climbs.values()
-        return [c for c in climbs if section_id is None or self._touches(c, section_id)]
+    def list_climbs(
+        self, section_id: str | None = None, include_archived: bool = False
+    ) -> list[Climb]:
+        return [
+            c
+            for c in self._climbs.values()
+            if (section_id is None or self._touches(c, section_id))
+            and (include_archived or not c.is_archived)
+        ]
 
     def get_climb(self, climb_id: str) -> Climb | None:
         return self._climbs.get(climb_id)
+
+    def add_climb(self, climb: Climb) -> None:
+        self._climbs[climb.id] = climb
+
+    def update_climb(self, climb: Climb) -> None:
+        if climb.id not in self._climbs:
+            raise KeyError(climb.id)
+        self._climbs[climb.id] = climb
 
     def _touches(self, climb: Climb, section_id: str) -> bool:
         return any(self._section_of.get(s) == section_id for s in climb.subsection_ids)

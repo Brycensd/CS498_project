@@ -61,7 +61,8 @@ class AppShell:
     ) -> None:
         self._page = page
         self._ctx = ctx
-        # Every feature is set up; only those with show_tab get a tab.
+        # Every feature is set up; only those with show_tab and a role the user has get a
+        # tab, decided again whenever someone signs in or out.
         self._all_features = features
         self._features: list[Feature] = []
         self._load_errors = load_errors or []
@@ -82,7 +83,8 @@ class AppShell:
 
     def _build_tabs(self) -> None:
         """Make the tabs for the current user and open the first one."""
-        self._features = [f for f in self._all_features if f.show_tab]
+        role = self._ctx.role
+        self._features = [f for f in self._all_features if f.show_tab and role.at_least(f.min_role)]
         root = self._page.views[0]
         # Flutter's NavigationBar needs at least 2 destinations, so with a single
         # feature we skip the bar and let that feature fill the page.

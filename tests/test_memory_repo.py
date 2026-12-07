@@ -189,3 +189,33 @@ def test_seeded_climbs_differ_by_hold_color_or_tag_within_a_section():
     for section in repo.list_sections():
         pairs = [(c.hold_color, c.tag) for c in repo.list_climbs(section.id)]
         assert len(pairs) == len(set(pairs))
+
+
+def test_archived_climbs_leave_lists_but_can_still_be_looked_up():
+    repo = seed_repositories().climbs
+    climb = repo.list_climbs("back1")[0]
+
+    repo.update_climb(replace(climb, archived_at=datetime(2026, 12, 4, tzinfo=UTC)))
+
+    assert climb.id not in [c.id for c in repo.list_climbs("back1")]
+    assert climb.id not in [c.id for c in repo.list_climbs()]
+    assert climb.id in [c.id for c in repo.list_climbs("back1", include_archived=True)]
+    assert repo.get_climb(climb.id).is_archived
+
+    repo.update_climb(replace(climb, archived_at=None))  # restore
+
+    assert climb.id in [c.id for c in repo.list_climbs("back1")]
+
+
+def test_add_climb_and_update_unknown_climb():
+    repo = seed_repositories().climbs
+    climb = Climb(
+        id="new", subsection_ids=("sixty",), grade=3, tag=TagColor.WHITE, hold_color="Teal"
+    )
+
+    repo.add_climb(climb)
+
+    assert repo.get_climb("new") == climb
+    assert climb in repo.list_climbs("back3")
+    with pytest.raises(KeyError):
+        repo.update_climb(replace(climb, id="missing"))
