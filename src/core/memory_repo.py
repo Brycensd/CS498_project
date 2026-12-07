@@ -6,6 +6,7 @@ Data lives only for the lifetime of the process; every launch starts from the se
 from __future__ import annotations
 
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
 from core.models import (
@@ -16,8 +17,10 @@ from core.models import (
     Gym,
     NewsPost,
     Section,
+    Subsection,
     TagColor,
     User,
+    Wall,
 )
 from core.repositories import Repositories
 
@@ -25,26 +28,47 @@ DEMO_USER_ID = "u1"
 
 
 class InMemoryClimbRepository:
-    def __init__(self, gym: Gym, sections: list[Section], climbs: list[Climb]) -> None:
+    def __init__(
+        self,
+        gym: Gym,
+        walls: list[Wall],
+        sections: list[Section],
+        subsections: list[Subsection],
+        climbs: list[Climb],
+    ) -> None:
         self._gym = gym
-        self._sections = {s.id: s for s in sections}
+        self._walls = sorted(walls, key=lambda w: w.position)
+        positions = {w.id: w.position for w in walls}
+        ordered = sorted(sections, key=lambda s: (positions.get(s.wall_id, 0), s.number))
+        self._sections = {s.id: s for s in ordered}
+        self._subsections = list(subsections)
+        self._section_of = {s.id: s.section_id for s in subsections}
         self._climbs = {c.id: c for c in climbs}
 
     def get_gym(self) -> Gym:
         return self._gym
 
+    def list_walls(self) -> list[Wall]:
+        return list(self._walls)
+
     def list_sections(self) -> list[Section]:
-        return sorted(self._sections.values(), key=lambda s: s.number)
+        return list(self._sections.values())
 
     def get_section(self, section_id: str) -> Section | None:
         return self._sections.get(section_id)
 
+    def list_subsections(self) -> list[Subsection]:
+        return list(self._subsections)
+
     def list_climbs(self, section_id: str | None = None) -> list[Climb]:
         climbs = self._climbs.values()
-        return [c for c in climbs if section_id is None or c.section_id == section_id]
+        return [c for c in climbs if section_id is None or self._touches(c, section_id)]
 
     def get_climb(self, climb_id: str) -> Climb | None:
         return self._climbs.get(climb_id)
+
+    def _touches(self, climb: Climb, section_id: str) -> bool:
+        return any(self._section_of.get(s) == section_id for s in climb.subsection_ids)
 
 
 class InMemoryAscentRepository:
@@ -103,61 +127,111 @@ class InMemoryNewsRepository:
         return sorted(self._posts, key=lambda p: p.posted_at, reverse=True)
 
 
-# Section number -> (hold color, tag, grade) placeholders for each climb on that wall.
+_WALLS = [
+    Wall("front", "g1", "Front Wall", "Front", 1),
+    Wall("middle", "g1", "Middle Wall", "Middle", 2),
+    Wall("back", "g1", "Back Wall", "Back", 3),
+]
+
+
+@dataclass(frozen=True)
+class _SectionSeed:
+    wall_id: str
+    number: int
+    subsections: list[tuple[str, str]]  # (id, display name) in order
+    also_on_wall_id: str | None = None
+    has_wide_photo: bool = True  # False: the card shows the first subsection's photo
+
+
+# Photos are walls/<wall>/s<number>_<subsection id>.jpg, and the whole-section photo joins
+# the subsection ids with "_" (walls/back/s1_scurve_point.jpg).
+_SECTIONS = [
+    # The Cubby Wall is the side face at the end of the wall, like the Desk Wall.
+    _SectionSeed("front", 1, [("roof", "Roof"), ("wave", "Wave"), ("cubbywall", "Cubby Wall")]),
+    _SectionSeed("front", 2, [("big30", "Big 30"), ("xcubed", "xCubed")]),
+    _SectionSeed("middle", 1, [("slab", "Slab"), ("eightdegree", "Eight Degree")]),
+    _SectionSeed("middle", 2, [("vert", "Vert"), ("shield", "Shield"), ("split30", "Split 30")]),
+    # Wraps around the end of the Middle Wall: Small 30 faces the Middle Wall, the Desk Wall
+    # is the end between them and the Inverted Kicker faces the Front Wall. No single photo
+    # shows all of it.
+    _SectionSeed(
+        "middle",
+        3,
+        [("small30", "Small 30"), ("deskwall", "Desk Wall"), ("invertedkicker", "Inverted Kicker")],
+        also_on_wall_id="front",
+        has_wide_photo=False,
+    ),
+    _SectionSeed("back", 1, [("scurve", "S-Curve"), ("point", "The Point")]),
+    _SectionSeed("back", 2, [("tbpoint", "TB Point"), ("triplebarrel", "Triple Barrel")]),
+    _SectionSeed("back", 3, [("sixty", "Sixty"), ("corner", "Corner")]),
+]
+
+# Placeholder climbs as (id, hold color, tag, grade, subsection ids from start to finish).
 # Every tag is used at least once. A hold color can repeat within a section, so hold color
-# and tag together tell its climbs apart.
-_SECTION_CLIMBS: dict[int, list[tuple[str, TagColor, int]]] = {
-    1: [
-        ("Red", TagColor.RED, 0),
-        ("White", TagColor.WHITE, 3),
-        ("Blue", TagColor.YELLOW, 1),
-        ("Red", TagColor.YELLOW, 1),
-        ("Yellow", TagColor.PINK, 8),
-    ],
-    2: [
-        ("Pink", TagColor.BLUE, 4),
-        ("Green", TagColor.BLACK, 5),
-        ("Yellow", TagColor.PURPLE, 6),
-        ("Green", TagColor.WHITE, 3),
-        ("Blue", TagColor.RED, 0),
-    ],
-    3: [
-        ("Blue", TagColor.ORANGE, 7),
-        ("Green", TagColor.BLUE, 4),
-        ("Red", TagColor.WHITE, 3),
-        ("White", TagColor.PURPLE, 6),
-        ("Red", TagColor.GREEN, 2),
-    ],
-    4: [
-        ("Purple", TagColor.BLACK, 5),
-        ("Green", TagColor.PINK, 8),
-        ("Purple", TagColor.ORANGE, 7),
-        ("Yellow", TagColor.YELLOW, 1),
-    ],
-}
+# and tag together tell its climbs apart. f1c2, f2c2, m1c3, m2c3, m3c2, b1c5, b2c2 and b3c4
+# cross between subsections (m3c2 from the Middle Wall around onto the Front Wall); b3c6
+# crosses from Back 2 into Back 3, so both sections list it.
+_CLIMBS: list[tuple[str, str, TagColor, int, tuple[str, ...]]] = [
+    ("f1c1", "Yellow", TagColor.WHITE, 2, ("roof",)),
+    ("f1c2", "Blue", TagColor.PURPLE, 6, ("roof", "wave")),
+    ("f1c3", "Pink", TagColor.GREEN, 1, ("wave",)),
+    ("f1c4", "Green", TagColor.RED, 0, ("cubbywall",)),
+    ("f2c1", "Green", TagColor.YELLOW, 1, ("big30",)),
+    ("f2c2", "Red", TagColor.BLACK, 5, ("big30", "xcubed")),
+    ("f2c3", "Pink", TagColor.BLUE, 3, ("xcubed",)),
+    ("m1c1", "Blue", TagColor.GREEN, 2, ("slab",)),
+    ("m1c2", "Red", TagColor.BLUE, 4, ("eightdegree",)),
+    ("m1c3", "Yellow", TagColor.WHITE, 3, ("slab", "eightdegree")),
+    ("m2c1", "Pink", TagColor.BLACK, 6, ("vert",)),
+    ("m2c2", "Green", TagColor.YELLOW, 0, ("shield",)),
+    ("m2c3", "Orange", TagColor.PURPLE, 7, ("shield", "split30")),
+    ("m2c4", "White", TagColor.RED, 0, ("split30",)),
+    ("m3c1", "Purple", TagColor.BLUE, 5, ("small30",)),
+    ("m3c2", "Pink", TagColor.ORANGE, 8, ("small30", "deskwall", "invertedkicker")),
+    ("m3c3", "Red", TagColor.GREEN, 2, ("invertedkicker",)),
+    ("b1c1", "Red", TagColor.RED, 0, ("scurve",)),
+    ("b1c2", "White", TagColor.WHITE, 3, ("scurve",)),
+    ("b1c3", "Blue", TagColor.YELLOW, 1, ("point",)),
+    ("b1c4", "Red", TagColor.YELLOW, 1, ("point",)),
+    ("b1c5", "Yellow", TagColor.PINK, 8, ("scurve", "point")),
+    ("b1c6", "Purple", TagColor.BLACK, 5, ("point",)),
+    ("b2c1", "Pink", TagColor.BLUE, 4, ("tbpoint",)),
+    ("b2c2", "Green", TagColor.BLACK, 5, ("tbpoint", "triplebarrel")),
+    ("b2c3", "Yellow", TagColor.PURPLE, 6, ("triplebarrel",)),
+    ("b2c4", "Green", TagColor.WHITE, 3, ("triplebarrel",)),
+    ("b2c5", "Blue", TagColor.RED, 0, ("tbpoint",)),
+    ("b2c6", "Green", TagColor.PINK, 8, ("triplebarrel",)),
+    ("b3c1", "Blue", TagColor.ORANGE, 7, ("sixty",)),
+    ("b3c2", "Green", TagColor.BLUE, 4, ("sixty",)),
+    ("b3c3", "Red", TagColor.WHITE, 3, ("corner",)),
+    ("b3c4", "White", TagColor.PURPLE, 6, ("sixty", "corner")),
+    ("b3c5", "Red", TagColor.GREEN, 2, ("corner",)),
+    ("b3c6", "Purple", TagColor.ORANGE, 7, ("triplebarrel", "sixty")),
+    ("b3c7", "Yellow", TagColor.YELLOW, 1, ("corner",)),
+]
 
 # Placeholder sends for the demo user as (climb id, style, day in October 2026), so the home
-# page has a hardest send to show. Sections 1 and 4 hold the gym's V8s.
+# page has a hardest send to show. b1c5 and b2c6 are the gym's V8s.
 _DEMO_ASCENTS: list[tuple[str, AscentStyle, int]] = [
-    ("s2c3", AscentStyle.FLASH, 3),
-    ("s3c1", AscentStyle.SEND, 10),
-    ("s1c5", AscentStyle.SEND, 17),
-    ("s4c2", AscentStyle.FLASH, 24),
+    ("b2c3", AscentStyle.FLASH, 3),
+    ("b3c1", AscentStyle.SEND, 10),
+    ("b1c5", AscentStyle.SEND, 17),
+    ("b2c6", AscentStyle.FLASH, 24),
 ]
 
 # Other placeholder climbers as (user id, display name, climb ids sent in order), so the
 # leaderboard has rivals for the demo user. A climb listed twice is logged as a repeat.
 # Ids are names rather than u2, u3... so they don't clash with users made up in tests.
 _PLACEHOLDER_CLIMBERS: list[tuple[str, str, list[str]]] = [
-    ("maya", "Maya Chen", ["s3c1", "s1c5"]),
-    ("leo", "Leo Park", ["s4c2", "s4c2"]),
-    ("ana", "Ana Ruiz", ["s2c3", "s3c1", "s4c3"]),
-    ("ben", "Ben Okafor", ["s4c3"]),
-    ("chris", "Chris Dunn", ["s2c2", "s3c4"]),
-    ("dana", "Dana Fox", ["s2c2", "s4c1"]),
-    ("fay", "Fay Lin", ["s2c1", "s4c1"]),
-    ("eli", "Eli Grant", ["s1c2", "s2c4", "s3c3"]),
-    ("gus", "Gus Moreno", ["s1c1"]),
+    ("maya", "Maya Chen", ["b3c1", "b1c5"]),
+    ("leo", "Leo Park", ["b2c6", "b2c6"]),
+    ("ana", "Ana Ruiz", ["b2c3", "b3c1", "b3c6"]),
+    ("ben", "Ben Okafor", ["b3c6"]),
+    ("chris", "Chris Dunn", ["b2c2", "b3c4"]),
+    ("dana", "Dana Fox", ["b2c2", "b1c6"]),
+    ("fay", "Fay Lin", ["b2c1", "b1c6"]),
+    ("eli", "Eli Grant", ["b1c2", "b2c4", "b3c3"]),
+    ("gus", "Gus Moreno", ["b1c1"]),
 ]
 
 _NEWS = [
@@ -178,32 +252,38 @@ def seed_repositories() -> Repositories:
     """Build repositories with the placeholder climbs, climbers, sends and news above."""
     gym = Gym(id="g1", name="Demo Gym")
     sections: list[Section] = []
-    climbs: list[Climb] = []
-    for number, section_climbs in _SECTION_CLIMBS.items():
+    subsections: list[Subsection] = []
+    for seed in _SECTIONS:
+        photos = f"walls/{seed.wall_id}/s{seed.number}"
+        wide = "_".join(sub_id for sub_id, _ in seed.subsections)
         section = Section(
-            id=f"s{number}",
-            gym_id=gym.id,
-            number=number,
-            name=f"Section {number}",
-            wall_image=f"walls/section_{number}.jpg",
+            id=f"{seed.wall_id}{seed.number}",
+            wall_id=seed.wall_id,
+            number=seed.number,
+            wall_image=f"{photos}_{wide}.jpg" if seed.has_wide_photo else None,
+            also_on_wall_id=seed.also_on_wall_id,
         )
         sections.append(section)
-        for i, (hold_color, tag, grade) in enumerate(section_climbs):
-            climbs.append(
-                Climb(
-                    id=f"s{number}c{i + 1}",
+        for position, (sub_id, name) in enumerate(seed.subsections, start=1):
+            subsections.append(
+                Subsection(
+                    id=sub_id,
                     section_id=section.id,
-                    grade=grade,
-                    tag=tag,
-                    hold_color=hold_color,
+                    name=name,
+                    position=position,
+                    image=f"{photos}_{sub_id}.jpg",
                 )
             )
+    climbs = [
+        Climb(id=cid, subsection_ids=subs, grade=grade, tag=tag, hold_color=hold_color)
+        for cid, hold_color, tag, grade, subs in _CLIMBS
+    ]
     users = [
         User(
             id=DEMO_USER_ID,
             display_name="Daniel Woods",
             avatar="avatars/daniel_woods.png",
-            bio="Boulderer. Usually on the Section 4 overhang after work.",
+            bio="Boulderer. Usually on the Triple Barrel after work.",
         )
     ]
     ascents = InMemoryAscentRepository()
@@ -230,7 +310,7 @@ def seed_repositories() -> Repositories:
                 )
             )
     return Repositories(
-        climbs=InMemoryClimbRepository(gym, sections, climbs),
+        climbs=InMemoryClimbRepository(gym, _WALLS, sections, subsections, climbs),
         ascents=ascents,
         comments=InMemoryCommentRepository(),
         users=InMemoryUserRepository(users),

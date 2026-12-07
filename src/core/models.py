@@ -23,14 +23,45 @@ class Gym:
 
 
 @dataclass(frozen=True, slots=True)
-class Section:
+class Wall:
+    """One of the gym's big walls (Front, Middle, Back), each split into numbered sections."""
+
     id: str
     gym_id: str
+    name: str  # "Back Wall"
+    short_name: str  # "Back", for section labels like "Back 1"
+    position: int  # display order, from 1
+
+
+@dataclass(frozen=True, slots=True)
+class Section:
+    """A numbered stretch of a wall, made of named subsections.
+
+    Numbers start at 1 on every wall and carry no meaning beyond order; a section is known
+    by its wall and number ("Back 1") or by its subsections' names.
+    """
+
+    id: str
+    wall_id: str
     number: int
-    name: str
-    # Asset path relative to src/assets (e.g. "walls/section_1.png") or a URL;
-    # ft.Image accepts both, so photos can move to a server without a model change.
+    # Photo of the whole section: an asset path relative to src/assets
+    # (e.g. "walls/back/s1_scurve_point.jpg") or a URL. ft.Image accepts both, so photos
+    # can move to a server without a model change.
     wall_image: str | None = None
+    # A section that wraps around onto a second wall is numbered on wall_id and also
+    # listed on this wall. None for every ordinary section.
+    also_on_wall_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Subsection:
+    """A named face within a section, e.g. "S-Curve". Usually two per section, sometimes three."""
+
+    id: str
+    section_id: str
+    name: str
+    position: int  # order within the section, from 1
+    image: str | None = None  # asset path or URL, like Section.wall_image
 
 
 class TagColor(StrEnum):
@@ -85,7 +116,10 @@ TAG_GRADE_RANGES: dict[TagColor, tuple[int, int | None]] = {
 @dataclass(frozen=True, slots=True)
 class Climb:
     id: str
-    section_id: str
+    # Where the climb is: the subsections it touches, from start to finish. Usually one;
+    # a climb can cross into neighboring subsections, even ones in another section. Its
+    # sections and walls follow from these (see core.layout.GymLayout).
+    subsection_ids: tuple[str, ...]
     # Assumption: bouldering only, so grades are V-scale numbers (V0 = 0). Stored as int
     # so sorting and range filters never re-parse strings. Revisit if rope grades are added.
     grade: int

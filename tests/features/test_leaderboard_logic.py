@@ -6,17 +6,17 @@ from features.leaderboard.logic import build_leaderboard
 WHEN = datetime(2026, 10, 1, tzinfo=UTC)
 
 
-def climb(climb_id: str, grade: int, hold_color: str = "Red", section_id: str = "s1") -> Climb:
+def climb(climb_id: str, grade: int, hold_color: str = "Red", place: str = "a") -> Climb:
     tag = next(t for t in TagColor if t.covers(grade))
-    return Climb(climb_id, section_id, grade, tag, hold_color)
+    return Climb(climb_id, (place,), grade, tag, hold_color)
 
 
 CLIMBS = {
     c.id: c
     for c in [
         climb("v8a", 8),
-        climb("v7a", 7, "Yellow", "s2"),
-        climb("v7b", 7, "Blue", "s2"),
+        climb("v7a", 7, "Yellow", "b"),
+        climb("v7b", 7, "Blue", "b"),
         climb("v5a", 5),
         climb("v5b", 5),
         climb("v3a", 3),
@@ -70,12 +70,15 @@ def test_ranks_run_consecutively_across_tiers():
     assert [e.rank for t in tiers for e in t.entries] == [1, 2, 3]
 
 
-def test_repeats_count_once_and_top_climbs_are_labeled_by_section_and_holds():
+def test_repeats_count_once_and_top_climbs_are_labeled_by_holds_and_place():
     tiers = board([User("a", "Ann")], ascents("a", "v7a", "v7a", "v7b", "v5a"))
     entry = tiers[0].entries[0]
 
     assert entry.count == 2
-    assert entry.climbs_label({"s2": "Section 2"}) == "Section 2 Blue holds, Section 2 Yellow holds"
+    place = {"b": "The Point"}
+    assert entry.climbs_label(lambda c: place[c.subsection_ids[0]]) == (
+        "Blue holds (The Point), Yellow holds (The Point)"
+    )
     assert entry.count_label == "2 climbs"
 
 

@@ -8,6 +8,7 @@ import flet as ft
 
 from core.context import AppContext
 from core.events import ProfileRequested, ProfileUpdated
+from core.layout import GymLayout
 from core.models import AscentStyle, Climb, TagColor, User
 
 from . import logic
@@ -43,8 +44,7 @@ class ProfileScreen:
         self._ctx = ctx
         self.user = user
         self.is_me = ctx.current_user is not None and ctx.current_user.id == user.id
-        sections = ctx.repos.climbs.list_sections()
-        self._section_names = {s.id: s.name for s in sections}
+        self._layout = GymLayout.load(ctx.repos.climbs)
 
         # Header: picture, name, bio and the Edit button. Rebuilt by refresh().
         self.header = ft.Column(horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=8)
@@ -83,7 +83,9 @@ class ProfileScreen:
             expand=True,
             options=[
                 ft.DropdownOption(key=climb_id, text=label)
-                for climb_id, label in logic.climb_choices(ctx.repos.climbs.list_climbs(), sections)
+                for climb_id, label in logic.climb_choices(
+                    ctx.repos.climbs.list_climbs(), self._layout
+                )
             ],
         )
         self.style_dropdown = ft.Dropdown(
@@ -163,10 +165,9 @@ class ProfileScreen:
 
     def _send_tile(self, send: logic.Send) -> ft.Control:
         climb = send.climb
-        section = self._section_names.get(climb.section_id, "?")
         return ft.ListTile(
             leading=grade_badge(climb),
-            title=ft.Text(f"{section} · {climb.title}"),
+            title=ft.Text(f"{self._layout.climb_path(climb)} · {climb.title}"),
             subtitle=ft.Text(logic.send_label(send)),
             content_padding=ft.Padding.symmetric(horizontal=0),
         )

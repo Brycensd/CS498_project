@@ -9,13 +9,17 @@ team should confirm. Code lives in `src/` (the `flet create` layout); tests live
 pyproject.toml            dependencies, pytest/ruff config, flet build config
 src/
   main.py                 entry point: ft.run(core.app.main)
-  assets/                 icon.png, walls/ (wall photos), avatars/ (profile pictures)
+  assets/                 icon.png, walls/<wall>/ (section and subsection photos),
+                          avatars/ (profile pictures)
   core/                   stable framework - changes need review (see CODEOWNERS)
-    models.py             shared dataclasses: Gym, Section, Climb, Ascent, Comment, User,
-                          NewsPost
+    models.py             shared dataclasses: Gym, Wall, Section, Subsection, Climb, Ascent,
+                          Comment, User, NewsPost
+    layout.py             GymLayout: walls/sections/subsections lookups and the labels
+                          that say where a climb is ("S-Curve to The Point · Back 1")
     repositories.py       repository interfaces (Protocols) + Repositories bundle
-    memory_repo.py        in-memory implementation, seeded with 4 sections, a demo user,
-                          their sends and one news post
+    memory_repo.py        in-memory implementation, seeded with the three walls and
+                          their sections, placeholder climbs, a demo user, their sends
+                          and one news post
     supabase_repo.py      Supabase implementation; app.py uses it when SUPABASE_URL and
                           SUPABASE_KEY are set (env or src/.env), else the in-memory seed
     events.py             EventBus (publish/subscribe by event type)
@@ -28,7 +32,8 @@ src/
   features/
     _template/            copy this to start a feature (ignored by discovery)
     home/                 profile summary (name, picture, hardest send) and gym news
-    sections/             section -> wall photo -> climb detail browsing
+    sections/             wall picker -> section cards -> section screen (photo,
+                          subsection picker, climbs) -> climb detail; zoomable photos
     search_sort/          search every climb, sort, jump to its section
     profile/              your profile: edit name and bio, log climbs, hardest send, send
                           history (no tab; opened from home via ProfileRequested)
@@ -87,8 +92,20 @@ Each climb has three separate difficulty/appearance fields:
   Pink V8+. The ranges live in one table, `TAG_GRADE_RANGES` in `core/models.py`.
 - `hold_color` - any color; unrelated to the tag.
 
+### Where a climb is
+
+The gym's layout is three levels: a `Wall` (Front, Middle, Back) has numbered `Section`s
+(1, 2, ... on each wall, labeled "Back 1"), and a section has named `Subsection`s (usually
+two, sometimes three). A climb stores only `subsection_ids`, the subsections it touches from
+start to finish, so it can cross subsections and even sections; a section lists every climb
+that touches it. One section wraps around from the Middle Wall onto the Front Wall: it is
+numbered on its own wall and `also_on_wall_id` lists it on the other one too.
+
+`core.layout.GymLayout` (built with `GymLayout.load(ctx.repos.climbs)`) turns those ids into
+sections, walls and display labels, so every feature describes places the same way.
+
 Images are stored as
-a string that is either an asset path (`walls/section_1.png`) or a URL - `ft.Image` accepts
+a string that is either an asset path (`walls/back/s1_scurve.jpg`) or a URL - `ft.Image` accepts
 both, so moving photos to a server later does not change the model.
 
 ## Discovery and tabs
