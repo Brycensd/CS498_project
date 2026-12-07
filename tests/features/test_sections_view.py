@@ -4,10 +4,10 @@ from dataclasses import replace
 
 import flet as ft
 
-from core.events import SectionRequested
+from core.events import ProfileUpdated, SectionRequested, SignInRequested
 from core.layout import GymLayout
-from core.memory_repo import InMemoryClimbRepository
-from core.models import Section, Subsection, TagColor, Wall
+from core.memory_repo import DEMO_USER_ID, InMemoryClimbRepository
+from core.models import AscentStyle, Section, Subsection, TagColor, Wall
 from features.sections import logic, view
 
 
@@ -129,9 +129,9 @@ def test_tapping_a_section_then_a_climb_pushes_two_screens(ctx):
     expected = min(ctx.repos.climbs.list_climbs("back3"), key=lambda c: (c.grade, c.title, c.id))
     assert climb_title == expected.title
     # Titles can repeat, so check the details are this climb's. The first control is the header.
-    rows = {tile.title.value: tile.trailing.value for tile in detail.controls[1:]}
+    rows = {tile.title.value: tile.trailing.value for tile in detail.controls[1].controls}
     location = GymLayout.load(ctx.repos.climbs).climb_location(expected)
-    assert rows == dict(logic.climb_details(expected, location))
+    assert rows == dict(logic.climb_details(expected, location, "Not graded yet"))
 
 
 def test_picking_a_subsection_swaps_the_photo_and_keeps_climbs_that_cross_it(ctx):
@@ -215,6 +215,96 @@ def test_filter_with_no_matches_shows_message(ctx):
     screen.hold_color_dropdown.value = "Chartreuse"
     screen.refresh()
     assert screen.climb_list.controls[0].title.value == "No climbs match these filters"
+
+
+def open_any_climb(ctx) -> view.ClimbScreen:
+    climb = ctx.repos.climbs.get_climb("b1c1")
+    return view.open_climb(ctx, climb, GymLayout.load(ctx.repos.climbs))
+
+
+def detail_rows(screen: view.ClimbScreen) -> dict[str, str]:
+    return {tile.title.value: tile.trailing.value for tile in screen.details.controls}
+
+
+def test_logging_from_the_climb_screen_saves_style_and_your_grade(ctx):
+    screen = open_any_climb(ctx)
+    updates = []
+    ctx.events.subscribe(ProfileUpdated, updates.append)
+    assert screen.log_form.visible and not screen.sign_in_prompt.visible
+    assert screen.logged_text.value == "You haven't logged this climb yet"
+
+    screen.style_dropdown.value = AscentStyle.FLASH
+    screen.grade_dropdown.value = "5"
+    screen.log_button.on_click(None)
+
+    mine = [a for a in ctx.repos.ascents.list_for_climb("b1c1") if a.user_id == DEMO_USER_ID]
+    assert [(a.style, a.user_grade) for a in mine][-1] == (AscentStyle.FLASH, 5)
+    assert screen.logged_text.value.startswith("You've logged this")
+    assert detail_rows(screen)["User grade"] == "V5 avg · 1 climber"
+    assert screen.grade_dropdown.value == view.NO_GRADE  # reset for the next log
+    assert updates == [ProfileUpdated(DEMO_USER_ID)]
+
+
+def test_logging_without_a_grade_leaves_the_average_alone(ctx):
+    screen = open_any_climb(ctx)
+    screen.log_button.on_click(None)
+
+    assert ctx.repos.ascents.list_for_climb("b1c1")[-1].user_grade is None
+    assert detail_rows(screen)["User grade"] == "Not graded yet"
+
+
+def test_a_guest_is_sent_to_sign_in_and_comes_back_to_the_forms(ctx):
+    ctx.set_user(None)
+    view.setup(ctx)
+    asked = []
+    ctx.events.subscribe(SignInRequested, asked.append)
+    screen = open_any_climb(ctx)
+
+    assert not screen.log_form.visible and not screen.comment_form.visible
+    assert screen.sign_in_prompt.visible
+    screen.sign_in_prompt.controls[1].on_click(None)
+    assert asked == [SignInRequested()]
+
+    # The sign-in screen pops itself and sets the user; this climb screen is on top again.
+    ctx.set_user(ctx.repos.users.get(DEMO_USER_ID))
+    assert screen.log_form.visible and screen.comment_form.visible
+    assert not screen.sign_in_prompt.visible
+
+
+def test_actions_after_signing_out_ask_to_sign_in_instead(ctx):
+    screen = open_any_climb(ctx)
+    asked = []
+    ctx.events.subscribe(SignInRequested, asked.append)
+    before = len(ctx.repos.ascents.list_all())
+    ctx.current_user = None  # signed out elsewhere; this screen wasn't redrawn
+
+    screen.log_button.on_click(None)
+    screen.post_button.on_click(None)
+
+    assert len(ctx.repos.ascents.list_all()) == before
+    assert len(asked) == 2
+
+
+def test_posting_a_comment_lists_it_with_the_author(ctx):
+    screen = open_any_climb(ctx)
+    assert screen.comment_list.controls[0].value == "No comments yet"
+
+    screen.comment_field.value = "  Heel hook the second volume  "
+    screen.post_button.on_click(None)
+
+    tile = screen.comment_list.controls[0]
+    assert tile.title.value == "Heel hook the second volume"
+    assert tile.subtitle.value.startswith("Daniel Woods · ")
+    assert screen.comment_field.value == ""
+
+
+def test_an_empty_comment_shows_an_error(ctx):
+    screen = open_any_climb(ctx)
+    screen.comment_field.value = "   "
+    screen.post_button.on_click(None)
+
+    assert screen.comment_field.error == "Write something first"
+    assert ctx.repos.comments.list_for_climb("b1c1") == []
 
 
 def test_every_tag_has_a_swatch():

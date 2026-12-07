@@ -156,6 +156,8 @@ class Ascent:
     climb_id: str
     style: AscentStyle
     climbed_at: datetime
+    # The V-grade the climber thinks it is, given when logging. None if they didn't say.
+    user_grade: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

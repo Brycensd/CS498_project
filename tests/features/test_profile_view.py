@@ -103,10 +103,21 @@ def test_log_climb_adds_ascent_and_refreshes(ctx):
     mine = ctx.repos.ascents.list_for_user(DEMO_USER_ID)
     assert len(mine) == 5
     assert mine[-1].climb_id == "b1c1" and mine[-1].style == "flash"
+    assert mine[-1].user_grade is None  # no grade picked
     assert len(screen.history.controls) == 5
     assert texts(screen.history.controls[0])[:2] == ["V0", "S-Curve · Red holds"]
     assert screen.climb_dropdown.value is None
     assert updates == [ProfileUpdated(DEMO_USER_ID)]
+
+
+def test_log_climb_saves_your_grade_and_resets_the_picker(ctx):
+    screen = my_screen(ctx)
+    screen.climb_dropdown.value = "b1c1"
+    screen.grade_dropdown.value = "2"
+    screen.log_button.on_click(None)
+
+    assert ctx.repos.ascents.list_for_user(DEMO_USER_ID)[-1].user_grade == 2
+    assert screen.grade_dropdown.value == view.NO_GRADE
 
 
 def test_log_without_a_climb_shows_error(ctx):

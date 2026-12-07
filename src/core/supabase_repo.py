@@ -101,6 +101,7 @@ def _to_ascent(row: Row) -> Ascent:
         climb_id=row["climb_id"],
         style=AscentStyle(row["style"]),
         climbed_at=datetime.fromisoformat(row["climbed_at"]),
+        user_grade=row.get("user_grade"),
     )
 
 
@@ -111,6 +112,7 @@ def _from_ascent(ascent: Ascent) -> Row:
         "climb_id": ascent.climb_id,
         "style": ascent.style.value,
         "climbed_at": ascent.climbed_at.isoformat(),
+        "user_grade": ascent.user_grade,
     }
 
 
