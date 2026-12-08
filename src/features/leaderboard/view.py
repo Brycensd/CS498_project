@@ -9,6 +9,7 @@ import flet as ft
 from core.context import AppContext
 from core.layout import GymLayout
 from core.models import Climb
+from core.tag_colors import TAG_COLORS, climber_tag
 
 from . import logic
 
@@ -50,9 +51,31 @@ def entry_tile(
 ) -> ft.ListTile:
     name = f"{entry.user.display_name} (you)" if is_me else entry.user.display_name
     return ft.ListTile(
-        leading=ft.CircleAvatar(content=ft.Text(str(entry.rank))),
+        leading=rank_badge(entry),
         title=ft.Text(name, weight=ft.FontWeight.BOLD if is_me else None),
         subtitle=ft.Text(entry.climbs_label(place)),
         trailing=ft.Text(entry.count_label),
         bgcolor=ft.Colors.SECONDARY_CONTAINER if is_me else None,
+    )
+
+
+BADGE_SIZE = 40
+
+
+def rank_badge(entry: logic.Entry) -> ft.Container:
+    """The climber's rank in a circle of their color: the tag of their hardest send, as on
+    their profile (e.g. "1" on pink for a Pink-tag V8)."""
+    # Every entry has at least one top climb, so there is always a tag.
+    tag = climber_tag(entry.top_climbs)
+    background, text = TAG_COLORS[tag]
+    return ft.Container(
+        width=BADGE_SIZE,
+        height=BADGE_SIZE,
+        shape=ft.BoxShape.CIRCLE,
+        bgcolor=background,
+        # The outline keeps white and black badges visible on light and dark themes.
+        border=ft.Border.all(1, ft.Colors.OUTLINE),
+        alignment=ft.Alignment.CENTER,
+        tooltip=f"Hardest send: {tag} tag ({tag.range_label})",
+        content=ft.Text(str(entry.rank), color=text, weight=ft.FontWeight.BOLD),
     )
