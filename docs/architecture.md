@@ -24,7 +24,8 @@ src/
                           their sections, placeholder climbs, a demo user, their sends
                           and one news post
     supabase_repo.py      Supabase implementation; app.py uses it when SUPABASE_URL and
-                          SUPABASE_KEY are set (env or src/.env), else the in-memory seed
+                          SUPABASE_KEY are set (env or src/.env), else the in-memory seed.
+                          Profile pictures go to Supabase Storage (avatars bucket)
     events.py             EventBus (publish/subscribe by event type)
     navigation.py         Navigator: push/pop full-screen detail views
     context.py            AppContext handed to every feature
@@ -45,8 +46,9 @@ src/
                           section
     friends/              add friends by name; each friend's hardest send and last climb
                           (no tab; opened from home via FriendsRequested)
-    profile/              your profile: edit name and bio, log climbs, hardest send, send
-                          history (no tab; opened from home via ProfileRequested)
+    profile/              your profile: edit name, bio and picture (upload or remove), log
+                          climbs, hardest send, send history (no tab; opened from home via
+                          ProfileRequested)
 tests/
   conftest.py             fake AppContext fixture (page=None, recording navigator)
   test_*.py               core tests + smoke test over every feature

@@ -33,6 +33,7 @@ from core.models import (
     TagColor,
     User,
     Wall,
+    new_id,
 )
 from core.repositories import Repositories
 
@@ -386,6 +387,43 @@ class SupabaseFriendRepository:
             raise KeyError(friend_id)
 
 
+AVATAR_BUCKET = "avatars"
+
+# Content types the avatars bucket accepts (see the avatar_uploads migration), by extension.
+_IMAGE_TYPES = {
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
+    "png": "image/png",
+    "webp": "image/webp",
+    "gif": "image/gif",
+}
+
+
+class SupabaseAvatarStore:
+    """Profile pictures in the public avatars bucket of Supabase Storage, one folder per
+    user (<user id>/<random>.jpg). Storage policies only let you write your own folder."""
+
+    def __init__(self, client: Client) -> None:
+        self._bucket = client.storage.from_(AVATAR_BUCKET)
+        # Every public URL in the bucket starts with this, e.g. ".../object/public/avatars/".
+        self._prefix = self._bucket.get_public_url("x").split("?")[0].removesuffix("x")
+
+    def upload(self, user_id: str, data: bytes, extension: str) -> str:
+        # A new name for every upload, so phones don't keep showing a cached old picture.
+        path = f"{user_id}/{new_id()}.{extension}"
+        self._bucket.upload(path, data, {"content-type": _IMAGE_TYPES[extension]})
+        return self._bucket.get_public_url(path).split("?")[0]
+
+    def delete(self, url: str) -> None:
+        if not url.startswith(self._prefix):
+            return
+        try:
+            self._bucket.remove([url.removeprefix(self._prefix)])
+        except Exception:
+            # The new picture is already saved; a leftover old file only costs storage.
+            log.warning("Could not delete the old profile picture %s", url, exc_info=True)
+
+
 def _delete_row(client: Client, table: str, row_id: str) -> None:
     """Delete one row by id. Row-level security hides rows the user may not delete, so
     nothing deleted means either an unknown id or no permission."""
@@ -542,5 +580,6 @@ def supabase_backend(url: str, key: str, session_file: Path) -> tuple[Repositori
         users=SupabaseUserRepository(client),
         news=SupabaseNewsRepository(client),
         friends=SupabaseFriendRepository(client),
+        avatars=SupabaseAvatarStore(client),
     )
     return repos, SupabaseAuth(client)

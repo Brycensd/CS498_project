@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import flet as ft
@@ -14,8 +16,18 @@ from core.tag_colors import TAG_COLORS, climber_tag, tag_ring
 
 from . import logic
 
+log = logging.getLogger(__name__)
+
 AVATAR_RADIUS = 56
 NO_GRADE = "none"
+
+
+async def pick_picture() -> list[ft.FilePickerFile]:
+    """Open the phone's photo picker (a file dialog on a computer) for one image, with its
+    bytes. No compression_quality: the picker's recompression drops the EXIF tag that says
+    which way up a photo is, so logic.prepare_picture shrinks it instead. Tests replace
+    this function, since there is no page to show a picker on."""
+    return await ft.FilePicker().pick_files(file_type=ft.FilePickerFileType.IMAGE, with_data=True)
 
 
 def setup(ctx: AppContext) -> None:
@@ -64,9 +76,22 @@ class ProfileScreen:
             max_lines=4,
             max_length=logic.MAX_BIO_LENGTH,
         )
+        self.change_picture_button = ft.OutlinedButton(
+            "Change picture", icon=ft.Icons.PHOTO_CAMERA, on_click=self.change_picture
+        )
+        self.remove_picture_button = ft.TextButton(
+            "Remove picture",
+            icon=ft.Icons.DELETE_OUTLINE,
+            on_click=lambda _e: self.remove_picture(),
+        )
         self.edit_form = ft.Column(
             visible=False,
             controls=[
+                ft.Row(
+                    alignment=ft.MainAxisAlignment.CENTER,
+                    wrap=True,
+                    controls=[self.change_picture_button, self.remove_picture_button],
+                ),
                 self.name_field,
                 self.bio_field,
                 ft.Row(
@@ -163,6 +188,7 @@ class ProfileScreen:
         ]
         if self.is_me and not self.edit_form.visible:
             self.header.controls.append(self.edit_button)
+        self.remove_picture_button.visible = bool(user.avatar)
 
         best = logic.top_send(history)
         self.top_send.controls = [self._send_tile(best) if best else ft.Text("No sends yet")]
@@ -215,6 +241,52 @@ class ProfileScreen:
         self.stop_editing()
         self._ctx.events.publish(ProfileUpdated(updated.id))
         self._ctx.show_message("Profile saved")
+
+    # Profile picture
+
+    async def change_picture(self, _e: ft.Event | None = None) -> None:
+        files = await pick_picture()
+        if files:  # empty when the picker was closed without choosing
+            self.set_picture(files[0].name, files[0].bytes)
+
+    def set_picture(self, file_name: str, data: bytes | None) -> None:
+        """Upload a picked picture and make it the profile picture, deleting the old one."""
+        try:
+            picture, extension = logic.prepare_picture(file_name, data)
+        except logic.PictureError as err:
+            self._ctx.show_message(str(err))
+            return
+        try:
+            url = self._ctx.repos.avatars.upload(self.user.id, picture, extension)
+        except Exception:
+            log.warning("Profile picture upload failed", exc_info=True)
+            self._ctx.show_message(
+                "Couldn't upload the picture. Check your connection and try again."
+            )
+            return
+        self._save_avatar(url)
+        self._ctx.show_message("Picture updated")
+
+    def remove_picture(self) -> ft.AlertDialog:
+        def remove() -> None:
+            self._save_avatar(None)
+            self._ctx.show_message("Picture removed")
+
+        return self._ctx.confirm(
+            "Remove your picture?", "Your initials will show instead.", "Remove", remove
+        )
+
+    def _save_avatar(self, url: str | None) -> None:
+        old = self.user.avatar
+        updated = replace(self.user, avatar=url)
+        self._ctx.repos.users.update(updated)
+        self.user = updated
+        if self.is_me:
+            self._ctx.current_user = updated
+        if old and old != url:
+            self._ctx.repos.avatars.delete(old)
+        self.refresh()
+        self._ctx.events.publish(ProfileUpdated(updated.id))
 
     # Logging climbs
 
