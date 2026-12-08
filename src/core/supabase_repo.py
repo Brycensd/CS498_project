@@ -352,6 +352,40 @@ class SupabaseCommentRepository:
         _delete_row(self._client, "comments", comment_id)
 
 
+class SupabaseFriendRepository:
+    def __init__(self, client: Client) -> None:
+        self._client = client
+
+    def list_friend_ids(self, user_id: str) -> list[str]:
+        rows = (
+            self._client.table("friendships")
+            .select("*")
+            .eq("user_id", user_id)
+            .order("created_at")
+            .execute()
+            .data
+        )
+        return [r["friend_id"] for r in rows]
+
+    def add(self, user_id: str, friend_id: str) -> None:
+        # ignore_duplicates: adding an existing friend again is a no-op, not an error.
+        self._client.table("friendships").upsert(
+            {"user_id": user_id, "friend_id": friend_id}, ignore_duplicates=True
+        ).execute()
+
+    def remove(self, user_id: str, friend_id: str) -> None:
+        rows = (
+            self._client.table("friendships")
+            .delete()
+            .eq("user_id", user_id)
+            .eq("friend_id", friend_id)
+            .execute()
+            .data
+        )
+        if not rows:
+            raise KeyError(friend_id)
+
+
 def _delete_row(client: Client, table: str, row_id: str) -> None:
     """Delete one row by id. Row-level security hides rows the user may not delete, so
     nothing deleted means either an unknown id or no permission."""
@@ -507,5 +541,6 @@ def supabase_backend(url: str, key: str, session_file: Path) -> tuple[Repositori
         comments=SupabaseCommentRepository(client),
         users=SupabaseUserRepository(client),
         news=SupabaseNewsRepository(client),
+        friends=SupabaseFriendRepository(client),
     )
     return repos, SupabaseAuth(client)

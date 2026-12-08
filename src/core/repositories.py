@@ -121,6 +121,24 @@ class UserRepository(Protocol):
         ...
 
 
+class FriendRepository(Protocol):
+    """Who each climber has added as a friend. One-way: adding someone needs no answer from
+    them, and they don't see you in their own list unless they add you too."""
+
+    def list_friend_ids(self, user_id: str) -> list[str]:
+        """Ids of the climbers user_id has added, oldest first."""
+        ...
+
+    def add(self, user_id: str, friend_id: str) -> None:
+        """Add friend_id to user_id's friends. Adding someone twice changes nothing."""
+        ...
+
+    def remove(self, user_id: str, friend_id: str) -> None:
+        """Remove friend_id from user_id's friends. Raises KeyError if they weren't one, or
+        on Supabase when the signed-in user isn't user_id."""
+        ...
+
+
 class NewsRepository(Protocol):
     """Gym news. Read-only for now; add/edit/delete arrive with the admin system."""
 
@@ -136,3 +154,4 @@ class Repositories:
     comments: CommentRepository
     users: UserRepository
     news: NewsRepository
+    friends: FriendRepository

@@ -14,6 +14,7 @@ What the app does:
 - Comment on climbs.
 - A profile with your hardest send and send history, and a leaderboard ranked by
   hardest send.
+- Add friends by name and see each friend's hardest send and when they last climbed.
 - Accounts with roles: members, plus employees and admins who manage climbs and
   sections and moderate logs and comments.
 
@@ -101,8 +102,8 @@ accounts are members. Without signing in you are a guest and can only browse.
 What each role may do (the database enforces it, not just the app):
 
 - Guests (not signed in) can only browse.
-- Members log climbs, comment and edit their own profile, and can delete their own
-  logs and comments.
+- Members log climbs, comment, edit their own profile and add friends, and can delete
+  their own logs and comments. Your friends list is private to you.
 - Employees and admins can also add, edit and archive climbs, change section photos and
   subsection names and photos (the Manage tab), and delete anyone's logs and comments.
 

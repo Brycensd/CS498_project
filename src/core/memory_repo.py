@@ -159,6 +159,23 @@ class InMemoryUserRepository:
         self._users[user.id] = user
 
 
+class InMemoryFriendRepository:
+    def __init__(self) -> None:
+        self._friends: dict[str, list[str]] = defaultdict(list)
+
+    def list_friend_ids(self, user_id: str) -> list[str]:
+        return list(self._friends.get(user_id, []))
+
+    def add(self, user_id: str, friend_id: str) -> None:
+        if friend_id not in self._friends[user_id]:
+            self._friends[user_id].append(friend_id)
+
+    def remove(self, user_id: str, friend_id: str) -> None:
+        if friend_id not in self._friends.get(user_id, []):
+            raise KeyError(friend_id)
+        self._friends[user_id].remove(friend_id)
+
+
 class InMemoryNewsRepository:
     def __init__(self, posts: list[NewsPost]) -> None:
         self._posts = list(posts)
@@ -355,4 +372,5 @@ def seed_repositories() -> Repositories:
         comments=InMemoryCommentRepository(),
         users=InMemoryUserRepository(users),
         news=InMemoryNewsRepository(_NEWS),
+        friends=InMemoryFriendRepository(),
     )

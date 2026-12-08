@@ -44,6 +44,12 @@ class ProfileUpdated:
 
 
 @dataclass(frozen=True, slots=True)
+class FriendsRequested:
+    """Ask for the signed-in climber's friends page to be opened. The friends feature
+    handles this; the home page's Friends button publishes it."""
+
+
+@dataclass(frozen=True, slots=True)
 class SignInRequested:
     """Ask for the sign-in screen to be opened. The account feature handles this."""
 

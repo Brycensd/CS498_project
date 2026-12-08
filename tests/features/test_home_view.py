@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 import flet as ft
 
-from core.events import ProfileRequested, ProfileUpdated, SignInRequested
+from core.events import FriendsRequested, ProfileRequested, ProfileUpdated, SignInRequested
 from core.memory_repo import DEMO_USER_ID, InMemoryNewsRepository
 from core.models import User
 from features.home import view
@@ -41,9 +41,20 @@ def test_view_profile_button_requests_the_profile(ctx):
     requests = []
     ctx.events.subscribe(ProfileRequested, requests.append)
 
-    view.build_view(ctx).controls[0].controls[-1].on_click(None)
+    view_profile, _friends = view.build_view(ctx).controls[0].controls[-1].controls
+    view_profile.on_click(None)
 
     assert requests == [ProfileRequested(DEMO_USER_ID)]
+
+
+def test_friends_button_requests_the_friends_page(ctx):
+    requests = []
+    ctx.events.subscribe(FriendsRequested, requests.append)
+
+    _view_profile, friends = view.build_view(ctx).controls[0].controls[-1].controls
+    friends.on_click(None)
+
+    assert requests == [FriendsRequested()]
 
 
 def test_header_redraws_when_profile_is_updated(ctx):
