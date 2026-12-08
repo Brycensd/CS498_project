@@ -3,8 +3,19 @@
 An Android-first app for climbing gyms, written in Python with [Flet](https://flet.dev) 1.x.
 The gym has three walls (Front, Middle, Back), each split into numbered sections, and each
 section into named subsections (e.g. Back 1 is S-Curve and The Point). Sections and
-subsections have their own photos; a climb lists the subsections it crosses. Planned
-features: section/climb browsing, ascent tracking, comments and user profiles.
+subsections have their own photos; a climb lists the subsections it crosses.
+
+What the app does:
+
+- Browse walls, sections and climbs, with photos, filters and a search across the gym
+  (sort by grade, location or rating).
+- Log climbs (flash, send or repeat) with your own grade and a 1-5 rating, and see
+  everyone's logs, the average grade and the average rating on each climb.
+- Comment on climbs.
+- A profile with your hardest send and send history, and a leaderboard ranked by
+  hardest send.
+- Accounts with roles: members, plus employees and admins who manage climbs and
+  sections and moderate logs and comments.
 
 See [docs/architecture.md](docs/architecture.md) for how the app is structured and
 [CONTRIBUTING.md](CONTRIBUTING.md) for how to add a feature.
@@ -87,10 +98,18 @@ accounts are members. Without signing in you are a guest and can only browse.
 - The sign-in is saved on the device (`~/.climbing-gym/session.json` on a computer), so
   the app remembers you until you sign out from your profile.
 
-The database only lets you write as yourself (your ascents, comments and profile), and
-only employees and admins can add or archive climbs; see
-`supabase/migrations/20261205000000_accounts.sql` and `20261206000000_staff_climb_writes.sql`. The seeded climbers (Daniel Woods and
-the others) have no accounts; they stay as sample data for the leaderboard.
+What each role may do (the database enforces it, not just the app):
+
+- Guests (not signed in) can only browse.
+- Members log climbs, comment and edit their own profile, and can delete their own
+  logs and comments.
+- Employees and admins can also add, edit and archive climbs, change section photos and
+  subsection names and photos (the Manage tab), and delete anyone's logs and comments.
+
+See `supabase/migrations/20261205000000_accounts.sql`,
+`20261206000000_staff_climb_writes.sql`, `20261208000000_staff_section_edits.sql` and
+`20261210000000_moderation_and_ratings.sql`. The seeded climbers (Daniel Woods and the
+others) have no accounts; they stay as sample data for the leaderboard.
 
 ## Test and lint
 

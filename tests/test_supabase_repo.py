@@ -197,6 +197,39 @@ def test_ascent_user_grade_round_trips(client):
     assert repo.list_for_climb("s1c1")[0].user_grade is None
 
 
+def test_ascent_stars_round_trip(client):
+    repo = SupabaseAscentRepository(client)
+    when = datetime(2026, 12, 8, 18, 0, tzinfo=UTC)
+    repo.add(Ascent("a1", DEMO_USER_ID, "s1c1", AscentStyle.SEND, when, stars=4.5))
+
+    assert client.tables["ascents"][0]["stars"] == 4.5
+    assert repo.list_for_climb("s1c1")[0].stars == 4.5
+    client.tables["ascents"][0]["stars"] = 4  # PostgREST sends whole numerics as ints
+    assert isinstance(repo.list_for_climb("s1c1")[0].stars, float)
+    del client.tables["ascents"][0]["stars"]  # a row from before the column existed
+    assert repo.list_for_climb("s1c1")[0].stars is None
+
+
+def test_deleting_ascents_and_comments(client):
+    ascents = SupabaseAscentRepository(client)
+    comments = SupabaseCommentRepository(client)
+    when = datetime(2026, 12, 8, tzinfo=UTC)
+    ascents.add(Ascent("a1", DEMO_USER_ID, "s1c1", AscentStyle.SEND, when))
+    ascents.add(Ascent("a2", DEMO_USER_ID, "s1c1", AscentStyle.SEND, when))
+    comments.add(Comment("c1", "s1c1", "u1", "hi", when))
+
+    ascents.delete("a1")
+    comments.delete("c1")
+
+    assert [a.id for a in ascents.list_all()] == ["a2"]
+    assert comments.list_for_climb("s1c1") == []
+    # Unknown ids, and rows row-level security hides from the user, delete nothing.
+    with pytest.raises(KeyError):
+        ascents.delete("a1")
+    with pytest.raises(KeyError):
+        comments.delete("nope")
+
+
 def test_comments_oldest_first(client):
     repo = SupabaseCommentRepository(client)
     late = Comment("c2", "s1c1", "u1", "second", datetime(2026, 10, 2, tzinfo=UTC))

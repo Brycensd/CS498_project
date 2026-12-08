@@ -8,6 +8,7 @@ from core.context import AppContext
 from core.events import SectionRequested
 from core.layout import GymLayout
 from core.models import Climb
+from core.ratings import ratings_by_climb
 
 from . import logic
 
@@ -21,6 +22,8 @@ class SearchScreen:
         self._ctx = ctx
         self._climbs = ctx.repos.climbs.list_climbs()
         self.layout = GymLayout.load(ctx.repos.climbs)
+        # Read once per visit to the tab, like the climbs: new logs show next time.
+        self.ratings = ratings_by_climb(ctx.repos.ascents.list_all())
 
         self.search_box = ft.TextField(
             hint_text="Search climbs",
@@ -56,6 +59,7 @@ class SearchScreen:
             self.search_box.value or "",
             logic.SortOrder(self.sort_dropdown.value),
             self.layout,
+            self.ratings,
         )
 
     def refresh(self) -> None:
@@ -67,7 +71,11 @@ class SearchScreen:
     def _climb_tile(self, climb: Climb) -> ft.Control:
         return ft.ListTile(
             title=ft.Text(climb.title),
-            subtitle=ft.Text(logic.result_subtitle(climb, self.layout.climb_location(climb))),
+            subtitle=ft.Text(
+                logic.result_subtitle(
+                    climb, self.layout.climb_location(climb), self.ratings.get(climb.id)
+                )
+            ),
             trailing=ft.Icon(ft.Icons.CHEVRON_RIGHT),
             on_click=lambda _e, c=climb: self._open_climb(c),
         )
@@ -76,7 +84,9 @@ class SearchScreen:
         # Features can't import each other, so this can't reuse the sections detail screen.
         rows = [
             ft.ListTile(title=ft.Text(label), trailing=ft.Text(value, size=16))
-            for label, value in logic.climb_details(climb, self.layout.climb_location(climb))
+            for label, value in logic.climb_details(
+                climb, self.layout.climb_location(climb), self.ratings.get(climb.id)
+            )
         ]
         # A climb that crosses sections opens the one it starts in.
         home = self.layout.home_section(climb)

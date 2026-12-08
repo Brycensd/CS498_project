@@ -113,6 +113,12 @@ class InMemoryAscentRepository:
     def list_for_climb(self, climb_id: str) -> list[Ascent]:
         return [a for a in self._ascents if a.climb_id == climb_id]
 
+    def delete(self, ascent_id: str) -> None:
+        kept = [a for a in self._ascents if a.id != ascent_id]
+        if len(kept) == len(self._ascents):
+            raise KeyError(ascent_id)
+        self._ascents = kept
+
 
 class InMemoryCommentRepository:
     def __init__(self) -> None:
@@ -123,6 +129,14 @@ class InMemoryCommentRepository:
 
     def list_for_climb(self, climb_id: str) -> list[Comment]:
         return sorted(self._by_climb.get(climb_id, []), key=lambda c: c.created_at)
+
+    def delete(self, comment_id: str) -> None:
+        for comments in self._by_climb.values():
+            for i, comment in enumerate(comments):
+                if comment.id == comment_id:
+                    del comments[i]
+                    return
+        raise KeyError(comment_id)
 
 
 class InMemoryUserRepository:

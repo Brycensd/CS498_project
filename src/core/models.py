@@ -158,6 +158,9 @@ class Ascent:
     climbed_at: datetime
     # The V-grade the climber thinks it is, given when logging. None if they didn't say.
     user_grade: int | None = None
+    # How much the climber liked it, 1.0 to 5.0 stars with one decimal (e.g. 4.5), given when
+    # logging. None if they didn't say.
+    stars: float | None = None
 
 
 @dataclass(frozen=True, slots=True)

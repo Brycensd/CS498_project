@@ -1,13 +1,14 @@
 """Walls tab, section screen and climb detail, checked without a UI via RecordingNavigator."""
 
 from dataclasses import replace
+from datetime import UTC, datetime
 
 import flet as ft
 
 from core.events import ProfileUpdated, SectionRequested, SignInRequested
 from core.layout import GymLayout
 from core.memory_repo import DEMO_USER_ID, InMemoryClimbRepository
-from core.models import AscentStyle, Section, Subsection, TagColor, Wall
+from core.models import Ascent, AscentStyle, Comment, Role, Section, Subsection, TagColor, Wall
 from features.sections import logic, view
 
 
@@ -131,7 +132,7 @@ def test_tapping_a_section_then_a_climb_pushes_two_screens(ctx):
     # Titles can repeat, so check the details are this climb's. The first control is the header.
     rows = {tile.title.value: tile.trailing.value for tile in detail.controls[1].controls}
     location = GymLayout.load(ctx.repos.climbs).climb_location(expected)
-    assert rows == dict(logic.climb_details(expected, location, "Not graded yet"))
+    assert rows == dict(logic.climb_details(expected, location, "Not graded yet", "Not rated yet"))
 
 
 def test_picking_a_subsection_swaps_the_photo_and_keeps_climbs_that_cross_it(ctx):
@@ -305,6 +306,102 @@ def test_an_empty_comment_shows_an_error(ctx):
 
     assert screen.comment_field.error == "Write something first"
     assert ctx.repos.comments.list_for_climb("b1c1") == []
+
+
+def test_logging_with_stars_shows_the_rating(ctx):
+    screen = open_any_climb(ctx)
+    assert detail_rows(screen)["Rating"] == "Not rated yet"
+
+    screen.stars_field.value = "4.5"
+    screen.log_button.on_click(None)
+
+    assert ctx.repos.ascents.list_for_climb("b1c1")[-1].stars == 4.5
+    assert detail_rows(screen)["Rating"] == "★ 4.5 avg · 1 climber"
+    assert screen.stars_field.value == ""
+
+
+def test_a_bad_rating_shows_an_error_and_logs_nothing(ctx):
+    screen = open_any_climb(ctx)
+    before = len(ctx.repos.ascents.list_all())
+
+    screen.stars_field.value = "4.75"
+    screen.log_button.on_click(None)
+
+    assert len(ctx.repos.ascents.list_all()) == before
+    assert screen.stars_field.error == "A number from 1 to 5, e.g. 4.5"
+    screen.stars_field.value = "4.7"
+    screen.log_button.on_click(None)
+    assert screen.stars_field.error is None
+
+
+def add_others_activity(ctx) -> None:
+    when = datetime(2026, 12, 1, tzinfo=UTC)
+    ctx.repos.ascents.add(Ascent("x1", "maya", "b1c1", AscentStyle.SEND, when))
+    ctx.repos.comments.add(Comment("k1", "b1c1", "maya", "spam", when))
+
+
+def ascent_ids(ctx) -> list[str]:
+    return [a.id for a in ctx.repos.ascents.list_for_climb("b1c1")]
+
+
+def test_logs_list_everyone_newest_first_with_delete_only_on_your_own(ctx):
+    add_others_activity(ctx)
+    screen = open_any_climb(ctx)
+    screen.log_button.on_click(None)
+
+    # The seed already has Gus's send of this climb, from before Maya's.
+    mine, maya, gus = screen.ascent_list.controls
+    assert mine.title.value == "Daniel Woods" and mine.trailing is not None
+    assert maya.title.value == "Maya Chen" and maya.trailing is None
+    assert gus.title.value == "Gus Moreno" and gus.trailing is None
+    assert screen.comment_list.controls[0].trailing is None
+
+
+def test_a_member_deletes_their_own_log_after_confirming(ctx):
+    screen = open_any_climb(ctx)
+    before = ascent_ids(ctx)
+    screen.log_button.on_click(None)
+    mine = ctx.repos.ascents.list_for_climb("b1c1")[-1]
+    updates = []
+    ctx.events.subscribe(ProfileUpdated, updates.append)
+
+    dialog = screen.delete_ascent(mine)
+    dialog.actions[0].on_click(None)  # cancel
+    assert mine.id in ascent_ids(ctx)
+    dialog.actions[1].on_click(None)  # delete
+
+    assert ascent_ids(ctx) == before
+    assert len(screen.ascent_list.controls) == len(before)
+    assert updates == [ProfileUpdated(DEMO_USER_ID)]
+
+
+def test_staff_can_delete_anyones_log_and_comment(ctx):
+    add_others_activity(ctx)
+    ctx.set_user(replace(ctx.current_user, role=Role.EMPLOYEE))
+    screen = open_any_climb(ctx)
+
+    assert all(tile.trailing is not None for tile in screen.ascent_list.controls)
+    assert screen.comment_list.controls[0].trailing is not None
+    spam = ctx.repos.comments.list_for_climb("b1c1")[0]
+    screen.delete_comment(spam).actions[1].on_click(None)
+    maya = next(a for a in ctx.repos.ascents.list_for_climb("b1c1") if a.user_id == "maya")
+    screen.delete_ascent(maya).actions[1].on_click(None)
+
+    assert ctx.repos.comments.list_for_climb("b1c1") == []
+    assert "x1" not in ascent_ids(ctx)
+    assert screen.comment_list.controls[0].value == "No comments yet"
+
+
+def test_deleting_something_already_gone_just_redraws(ctx):
+    add_others_activity(ctx)
+    ctx.set_user(replace(ctx.current_user, role=Role.ADMIN))
+    screen = open_any_climb(ctx)
+    comment = ctx.repos.comments.list_for_climb("b1c1")[0]
+    ctx.repos.comments.delete(comment.id)  # deleted elsewhere
+
+    screen.delete_comment(comment).actions[1].on_click(None)
+
+    assert screen.comment_list.controls[0].value == "No comments yet"
 
 
 def test_every_tag_has_a_swatch():
