@@ -13,7 +13,8 @@ What the app does:
   everyone's logs, the average grade and the average rating on each climb.
 - Comment on climbs.
 - A profile with your picture, hardest send and send history, and a leaderboard ranked by
-  hardest send.
+  hardest send. Whoever is #1 gets a special ring around their picture, worked out
+  automatically (ties share it).
 - Add friends by name and see each friend's hardest send and when they last climbed.
 - Accounts with roles: members, plus employees and admins who manage climbs and
   sections and moderate logs and comments.

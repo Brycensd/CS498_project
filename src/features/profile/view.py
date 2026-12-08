@@ -12,6 +12,7 @@ from core.context import AppContext
 from core.events import ProfileRequested, ProfileUpdated
 from core.layout import GymLayout
 from core.models import AscentStyle, Climb, TagColor, User
+from core.rankings import leaders
 from core.tag_colors import TAG_COLORS, climber_tag, tag_ring
 
 from . import logic
@@ -176,7 +177,7 @@ class ProfileScreen:
         )
         bio = user.bio or ("Add a short bio with Edit profile" if self.is_me else "")
         self.header.controls = [
-            avatar(user, climber_tag(s.climb for s in history)),
+            avatar(user, climber_tag(s.climb for s in history), leader=self._is_leader()),
             ft.Text(user.display_name, theme_style=ft.TextThemeStyle.HEADLINE_SMALL),
             ft.Text(
                 bio,
@@ -195,6 +196,11 @@ class ProfileScreen:
         self.history.controls = [self._send_tile(s) for s in history] or [
             ft.Text("No climbs logged yet")
         ]
+
+    def _is_leader(self) -> bool:
+        repos = self._ctx.repos
+        ranked = leaders(repos.users.list_users(), repos.ascents.list_all(), repos.climbs.get_climb)
+        return self.user.id in ranked
 
     def _send_tile(self, send: logic.Send) -> ft.Control:
         climb = send.climb
@@ -335,10 +341,11 @@ def heading(text: str) -> ft.Control:
     return ft.Text(text, theme_style=ft.TextThemeStyle.TITLE_LARGE)
 
 
-def avatar(user: User, tag: TagColor | None = None) -> ft.Container:
-    """The profile picture in a ring of the climber's color (climber_tag); no ring before
-    their first send. The initials behind the picture, which show when there is no picture
-    or it fails to load, sit on that color too."""
+def avatar(user: User, tag: TagColor | None = None, leader: bool = False) -> ft.Container:
+    """The profile picture in a ring of the climber's color (climber_tag); no ring before their
+    first send. The #1 on the leaderboard (leader) gets the image ring around it. The initials
+    behind the picture, which show when there is no picture or it fails to load, sit on that
+    color too."""
     fill, text = TAG_COLORS[tag] if tag is not None else (None, None)
     circle = ft.CircleAvatar(
         radius=AVATAR_RADIUS,
@@ -347,4 +354,4 @@ def avatar(user: User, tag: TagColor | None = None) -> ft.Container:
         color=text,
         content=ft.Text(logic.initials(user.display_name), size=AVATAR_RADIUS * 0.6),
     )
-    return tag_ring(circle, tag)
+    return tag_ring(circle, tag, leader=leader)

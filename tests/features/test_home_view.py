@@ -8,6 +8,7 @@ import flet as ft
 from core.events import FriendsRequested, ProfileRequested, ProfileUpdated, SignInRequested
 from core.memory_repo import DEMO_USER_ID, InMemoryNewsRepository
 from core.models import User
+from core.tag_colors import LEADER_RING_IMAGE
 from features.home import view
 
 
@@ -27,9 +28,12 @@ def texts(control: ft.Control) -> list[str]:
 def test_header_stacks_name_then_picture_then_hardest_send(ctx):
     header = view.build_view(ctx).controls[0]
 
-    name, picture, send, _profile_button = header.controls
+    name, leader_ring, send, _profile_button = header.controls
     assert name.value == "Daniel Woods"
-    # A ring in the color of the hardest send (Pink-tag V8s) around the picture.
+    # The demo user is #1 on the seeded leaderboard, so the image ring is outermost.
+    assert leader_ring.image.src == LEADER_RING_IMAGE
+    # Inside it, a ring in the color of the hardest send (Pink-tag V8s) around the picture.
+    picture = leader_ring.content
     assert picture.bgcolor == ft.Colors.PINK
     assert isinstance(picture.content, ft.CircleAvatar)
     assert picture.content.foreground_image_src == "avatars/daniel_woods.png"
@@ -112,3 +116,9 @@ def test_hardest_send_still_counts_after_its_climb_is_archived(ctx):
     send = view.build_view(ctx).controls[0].controls[2]
 
     assert texts(send) == ["Hardest send", "V8"]
+
+
+def test_only_the_leader_wears_the_image_ring(ctx):
+    ctx.current_user = ctx.repos.users.get("maya")  # a V8, but fewer than Daniel Woods
+    _name, picture, _send, _buttons = view.build_view(ctx).controls[0].controls
+    assert picture.image is None and picture.bgcolor == ft.Colors.PINK
