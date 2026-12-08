@@ -52,7 +52,10 @@ def test_tapping_a_result_pushes_its_detail_screen_and_keeps_the_search(ctx):
     title, detail = ctx.nav.stack[-1]
     assert title == target.title
     # The last control is the View Section button.
-    rows = {tile.title.value: tile.trailing.value for tile in detail.controls[:-1]}
+    rows = {
+        label.value: value.value
+        for label, value in (tile.title.controls for tile in detail.controls[:-1])
+    }
     location = GymLayout.load(ctx.repos.climbs).climb_location(tapped)
     assert rows == dict(logic.climb_details(tapped, location))
     assert screen.search_box.value == target.title

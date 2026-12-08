@@ -190,7 +190,7 @@ class ClimbScreen:
         rating = logic.rating_summary(self.climb.id, ascents)
         # Label first, value after it on the same line: "Grade      V5".
         self.details.controls = [
-            ft.ListTile(title=ft.Text(label), trailing=ft.Text(value, size=16))
+            detail_row(label, value)
             for label, value in logic.climb_details(self.climb, self._location, summary, rating)
         ]
 
@@ -591,4 +591,20 @@ def tag_chip(tag: TagColor, height: int = 18) -> ft.Control:
         # The outline keeps black and white tags visible on dark and light themes.
         border=ft.Border.all(1, ft.Colors.OUTLINE),
         tooltip=f"{tag} tag ({tag.range_label})",
+    )
+
+
+def detail_row(label: str, value: str) -> ft.ListTile:
+    """A "Label      value" row. The value takes the space the label leaves and wraps,
+    right-aligned; in ListTile.trailing a long value (e.g. a climb crossing three
+    subsections) would squeeze the label to one letter per line."""
+    return ft.ListTile(
+        title=ft.Row(
+            spacing=16,
+            vertical_alignment=ft.CrossAxisAlignment.START,
+            controls=[
+                ft.Text(label),
+                ft.Text(value, size=16, text_align=ft.TextAlign.RIGHT, expand=True),
+            ],
+        )
     )

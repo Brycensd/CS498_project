@@ -130,7 +130,10 @@ def test_tapping_a_section_then_a_climb_pushes_two_screens(ctx):
     expected = min(ctx.repos.climbs.list_climbs("back3"), key=lambda c: (c.grade, c.title, c.id))
     assert climb_title == expected.title
     # Titles can repeat, so check the details are this climb's. The first control is the header.
-    rows = {tile.title.value: tile.trailing.value for tile in detail.controls[1].controls}
+    rows = {
+        label.value: value.value
+        for label, value in (tile.title.controls for tile in detail.controls[1].controls)
+    }
     location = GymLayout.load(ctx.repos.climbs).climb_location(expected)
     assert rows == dict(logic.climb_details(expected, location, "Not graded yet", "Not rated yet"))
 
@@ -224,7 +227,10 @@ def open_any_climb(ctx) -> view.ClimbScreen:
 
 
 def detail_rows(screen: view.ClimbScreen) -> dict[str, str]:
-    return {tile.title.value: tile.trailing.value for tile in screen.details.controls}
+    return {
+        label.value: value.value
+        for label, value in (tile.title.controls for tile in screen.details.controls)
+    }
 
 
 def test_logging_from_the_climb_screen_saves_style_and_your_grade(ctx):
@@ -413,3 +419,18 @@ def test_missing_photo_shows_placeholder_and_cannot_be_opened():
     frame = view.photo_frame(None, view.SECTION_PHOTO_RATIO, ft.BoxFit.COVER)
     assert isinstance(frame.content, ft.Container)
     assert frame.on_click is None
+
+
+def test_a_long_location_wraps_beside_its_label(ctx):
+    # Pink holds on Middle 3 crosses all three subsections; its location used to sit in
+    # ListTile.trailing, which squeezed "Location" to one letter per line on a phone.
+    climb = ctx.repos.climbs.get_climb("m3c2")
+    screen = view.open_climb(ctx, climb, GymLayout.load(ctx.repos.climbs))
+
+    label, value = next(
+        tile.title.controls
+        for tile in screen.details.controls
+        if tile.title.controls[0].value == "Location"
+    )
+    assert value.value == "Small 30 to Desk Wall to Inverted Kicker · Middle 3"
+    assert value.expand and label.expand is None  # the value wraps; the label keeps its width
