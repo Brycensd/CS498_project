@@ -6,7 +6,12 @@ from __future__ import annotations
 import flet as ft
 
 from core.context import AppContext
-from core.events import ProfileRequested, ProfileUpdated, SignInRequested
+from core.events import (
+    FriendsRequested,
+    ProfileRequested,
+    ProfileUpdated,
+    SignInRequested,
+)
 from core.models import NewsPost, TagColor, User
 from core.tag_colors import TAG_COLORS, climber_tag, tag_ring
 
@@ -44,7 +49,7 @@ def build_view(ctx: AppContext) -> ft.Control:
 
 
 def profile_header(ctx: AppContext, user: User) -> ft.Column:
-    """Name, picture, hardest send and a View profile button, stacked and centered."""
+    """Name, picture, hardest send, then View profile and Friends buttons, centered."""
     # Archived climbs too: a send still counts after the climb is taken down.
     climbs = {c.id: c for c in ctx.repos.climbs.list_climbs(include_archived=True)}
     ascents = ctx.repos.ascents.list_for_user(user.id)
@@ -71,11 +76,22 @@ def profile_header(ctx: AppContext, user: User) -> ft.Column:
                     ),
                 ],
             ),
-            # Opened by the profile feature, which subscribes to ProfileRequested.
-            ft.OutlinedButton(
-                "View profile",
-                icon=ft.Icons.PERSON,
-                on_click=lambda _e: ctx.events.publish(ProfileRequested(user.id)),
+            ft.Row(
+                alignment=ft.MainAxisAlignment.CENTER,
+                controls=[
+                    # Opened by the profile feature, which subscribes to ProfileRequested.
+                    ft.OutlinedButton(
+                        "View profile",
+                        icon=ft.Icons.PERSON,
+                        on_click=lambda _e: ctx.events.publish(ProfileRequested(user.id)),
+                    ),
+                    # Opened by the friends feature, which subscribes to FriendsRequested.
+                    ft.OutlinedButton(
+                        "Friends",
+                        icon=ft.Icons.PEOPLE,
+                        on_click=lambda _e: ctx.events.publish(FriendsRequested()),
+                    ),
+                ],
             ),
         ],
     )

@@ -43,6 +43,8 @@ src/
                           zoomable photos
     search_sort/          search every climb, sort (including top rated), jump to its
                           section
+    friends/              add friends by name; each friend's hardest send and last climb
+                          (no tab; opened from home via FriendsRequested)
     profile/              your profile: edit name and bio, log climbs, hardest send, send
                           history (no tab; opened from home via ProfileRequested)
 tests/

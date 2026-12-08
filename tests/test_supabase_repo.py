@@ -19,6 +19,7 @@ from core.supabase_repo import (
     SupabaseAscentRepository,
     SupabaseClimbRepository,
     SupabaseCommentRepository,
+    SupabaseFriendRepository,
     SupabaseNewsRepository,
     SupabaseUserRepository,
 )
@@ -49,6 +50,13 @@ class FakeQuery:
 
     def insert(self, rows: dict | list[dict]) -> FakeQuery:
         self._insert = rows if isinstance(rows, list) else [rows]
+        return self
+
+    def upsert(self, row: dict, ignore_duplicates: bool = False) -> FakeQuery:
+        # Only the ignore_duplicates form the repositories use: skip a row whose values
+        # all match an existing one (the friendships key is the whole row).
+        assert ignore_duplicates
+        self._insert = [] if row in self._table else [row]
         return self
 
     def update(self, values: dict) -> FakeQuery:
@@ -375,3 +383,20 @@ def test_unknown_section_or_subsection_raises(client):
     sub = repo.list_subsections()[0]
     with pytest.raises(KeyError):
         repo.update_subsection(replace(sub, id="missing"))
+
+
+def test_friends_add_list_and_remove(client):
+    repo = SupabaseFriendRepository(client)
+    repo.add("ann", "cy")
+    repo.add("ann", "bo")
+    repo.add("ann", "bo")  # already a friend: no second row
+    # The database fills in created_at; list oldest first.
+    for row, when in zip(client.tables["friendships"], ["2026-12-02", "2026-12-01"], strict=True):
+        row["created_at"] = when
+
+    assert repo.list_friend_ids("ann") == ["bo", "cy"]
+    assert repo.list_friend_ids("bo") == []
+    repo.remove("ann", "bo")
+    assert repo.list_friend_ids("ann") == ["cy"]
+    with pytest.raises(KeyError):
+        repo.remove("ann", "bo")

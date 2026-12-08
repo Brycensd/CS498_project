@@ -255,3 +255,17 @@ def test_delete_ascents_and_comments_by_id():
         repos.ascents.delete(first.id)
     with pytest.raises(KeyError):
         repos.comments.delete("k1")
+
+
+def test_friends_are_one_way_ordered_and_not_duplicated():
+    friends = seed_repositories().friends
+    friends.add("ann", "bo")
+    friends.add("ann", "cy")
+    friends.add("ann", "bo")
+
+    assert friends.list_friend_ids("ann") == ["bo", "cy"]
+    assert friends.list_friend_ids("bo") == []
+    friends.remove("ann", "bo")
+    assert friends.list_friend_ids("ann") == ["cy"]
+    with pytest.raises(KeyError):
+        friends.remove("ann", "bo")
