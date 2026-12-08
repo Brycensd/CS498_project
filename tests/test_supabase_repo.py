@@ -17,6 +17,7 @@ from core.memory_repo import DEMO_USER_ID
 from core.models import Ascent, AscentStyle, Climb, Comment, Role, TagColor
 from core.supabase_repo import (
     SupabaseAscentRepository,
+    SupabaseAvatarStore,
     SupabaseClimbRepository,
     SupabaseCommentRepository,
     SupabaseFriendRepository,
@@ -400,3 +401,56 @@ def test_friends_add_list_and_remove(client):
     assert repo.list_friend_ids("ann") == ["cy"]
     with pytest.raises(KeyError):
         repo.remove("ann", "bo")
+
+
+class FakeBucket:
+    """Supabase Storage bucket: keeps uploaded files by path."""
+
+    URL = "https://proj.supabase.co/storage/v1/object/public/avatars/"
+
+    def __init__(self) -> None:
+        self.files: dict[str, tuple[bytes, dict]] = {}
+        self.fail_remove = False
+
+    def upload(self, path: str, data: bytes, options: dict) -> None:
+        self.files[path] = (data, options)
+
+    def get_public_url(self, path: str) -> str:
+        return f"{self.URL}{path}?"  # supabase-py leaves a trailing "?"
+
+    def remove(self, paths: list[str]) -> None:
+        if self.fail_remove:
+            raise RuntimeError("storage is down")
+        for path in paths:
+            self.files.pop(path, None)
+
+
+def avatar_store() -> tuple[SupabaseAvatarStore, FakeBucket]:
+    bucket = FakeBucket()
+    client = SimpleNamespace(storage=SimpleNamespace(from_=lambda name: bucket))
+    return SupabaseAvatarStore(client), bucket
+
+
+def test_avatar_upload_goes_in_the_users_folder_with_its_type():
+    store, bucket = avatar_store()
+    url = store.upload("u1", b"photo", "jpg")
+
+    (path,) = bucket.files
+    assert path.startswith("u1/") and path.endswith(".jpg")
+    assert bucket.files[path] == (b"photo", {"content-type": "image/jpeg"})
+    assert url == FakeBucket.URL + path
+    assert store.upload("u1", b"photo", "jpg") != url  # a fresh name every time
+
+
+def test_avatar_delete_removes_only_its_own_files():
+    store, bucket = avatar_store()
+    url = store.upload("u1", b"photo", "png")
+
+    store.delete("avatars/daniel_woods.png")  # a bundled asset: left alone
+    store.delete("https://example.com/me.png")
+    assert len(bucket.files) == 1
+    bucket.fail_remove = True
+    store.delete(url)  # a failed delete is logged, not raised
+    bucket.fail_remove = False
+    store.delete(url)
+    assert bucket.files == {}

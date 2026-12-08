@@ -12,7 +12,7 @@ What the app does:
 - Log climbs (flash, send or repeat) with your own grade and a 1-5 rating, and see
   everyone's logs, the average grade and the average rating on each climb.
 - Comment on climbs.
-- A profile with your hardest send and send history, and a leaderboard ranked by
+- A profile with your picture, hardest send and send history, and a leaderboard ranked by
   hardest send.
 - Add friends by name and see each friend's hardest send and when they last climbed.
 - Accounts with roles: members, plus employees and admins who manage climbs and
@@ -102,14 +102,17 @@ accounts are members. Without signing in you are a guest and can only browse.
 What each role may do (the database enforces it, not just the app):
 
 - Guests (not signed in) can only browse.
-- Members log climbs, comment, edit their own profile and add friends, and can delete
+- Members log climbs, comment, edit their own profile (including uploading a picture)
+  and add friends, and can delete
   their own logs and comments. Your friends list is private to you.
 - Employees and admins can also add, edit and archive climbs, change section photos and
   subsection names and photos (the Manage tab), and delete anyone's logs and comments.
 
 See `supabase/migrations/20261205000000_accounts.sql`,
 `20261206000000_staff_climb_writes.sql`, `20261208000000_staff_section_edits.sql` and
-`20261210000000_moderation_and_ratings.sql`. The seeded climbers (Daniel Woods and the
+`20261210000000_moderation_and_ratings.sql`. Profile pictures go in a public Storage
+bucket, `avatars`, where each user can only write their own folder
+(`20261213000000_avatar_uploads.sql`). The seeded climbers (Daniel Woods and the
 others) have no accounts; they stay as sample data for the leaderboard.
 
 ## Test and lint

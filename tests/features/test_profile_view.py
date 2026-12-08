@@ -1,6 +1,11 @@
 """Profile screen behavior, checked without a UI."""
 
+import asyncio
+import io
+from dataclasses import replace
+
 import flet as ft
+from PIL import Image
 
 from core.events import ProfileRequested, ProfileUpdated
 from core.memory_repo import DEMO_USER_ID
@@ -174,3 +179,97 @@ def test_unknown_profile_pushes_nothing(ctx):
 def test_tab_without_signed_in_user(ctx):
     ctx.current_user = None
     assert texts(view.build_view(ctx)) == ["Sign in to see your profile"]
+
+
+class RecordingAvatarStore:
+    """Hands out predictable URLs and records deletions; fails uploads when told to."""
+
+    def __init__(self) -> None:
+        self.uploads: list[tuple[str, bytes, str]] = []
+        self.deleted: list[str] = []
+        self.fail = False
+
+    def upload(self, user_id: str, data: bytes, extension: str) -> str:
+        if self.fail:
+            raise ConnectionError("offline")
+        self.uploads.append((user_id, data, extension))
+        return f"https://pics.test/{user_id}/{len(self.uploads)}.{extension}"
+
+    def delete(self, url: str) -> None:
+        self.deleted.append(url)
+
+
+def jpeg() -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (8, 8), "green").save(out, "JPEG")
+    return out.getvalue()
+
+
+def with_store(ctx) -> RecordingAvatarStore:
+    store = RecordingAvatarStore()
+    ctx.repos = replace(ctx.repos, avatars=store)
+    return store
+
+
+def test_uploading_a_picture_saves_it_and_deletes_the_old_one(ctx):
+    store = with_store(ctx)
+    old = ctx.current_user.avatar  # the demo user starts with a bundled picture
+    screen = my_screen(ctx)
+    updates = []
+    ctx.events.subscribe(ProfileUpdated, updates.append)
+
+    screen.set_picture("Me.JPG", jpeg())
+
+    url = f"https://pics.test/{DEMO_USER_ID}/1.jpg"
+    ((user_id, uploaded, extension),) = store.uploads
+    assert (user_id, extension) == (DEMO_USER_ID, "jpg")
+    assert Image.open(io.BytesIO(uploaded)).size == (8, 8)  # re-encoded by prepare_picture
+    assert ctx.repos.users.get(DEMO_USER_ID).avatar == url
+    assert ctx.current_user.avatar == url
+    assert store.deleted == [old]
+    assert updates == [ProfileUpdated(DEMO_USER_ID)]
+    assert screen.remove_picture_button.visible
+
+
+def test_a_rejected_or_failed_upload_changes_nothing(ctx):
+    store = with_store(ctx)
+    before = ctx.current_user.avatar
+    screen = my_screen(ctx)
+
+    screen.set_picture("notes.pdf", b"%PDF")
+    store.fail = True
+    screen.set_picture("me.jpg", jpeg())
+
+    assert ctx.repos.users.get(DEMO_USER_ID).avatar == before
+    assert store.uploads == [] and store.deleted == []
+
+
+def test_removing_the_picture_asks_first_then_shows_initials(ctx):
+    store = with_store(ctx)
+    old = ctx.current_user.avatar
+    screen = my_screen(ctx)
+
+    dialog = screen.remove_picture()
+    dialog.actions[0].on_click(None)  # cancel
+    assert ctx.current_user.avatar == old
+    dialog.actions[1].on_click(None)  # remove
+
+    assert ctx.repos.users.get(DEMO_USER_ID).avatar is None
+    assert store.deleted == [old]
+    assert not screen.remove_picture_button.visible
+
+
+def test_change_picture_uploads_what_the_picker_returns(ctx, monkeypatch):
+    store = with_store(ctx)
+    picked = [ft.FilePickerFile(id=1, name="me.png", size=5, bytes=jpeg())]
+
+    async def fake_picker():
+        return picked
+
+    monkeypatch.setattr(view, "pick_picture", fake_picker)
+    screen = my_screen(ctx)
+    asyncio.run(screen.change_picture())
+    picked.clear()  # the picker was closed without choosing
+    asyncio.run(screen.change_picture())
+
+    assert [u[2] for u in store.uploads] == ["jpg"]  # no see-through parts, so JPEG

@@ -139,6 +139,20 @@ class FriendRepository(Protocol):
         ...
 
 
+class AvatarStore(Protocol):
+    """Where uploaded profile pictures are kept. User.avatar holds the URL upload returns."""
+
+    def upload(self, user_id: str, data: bytes, extension: str) -> str:
+        """Store a picture for user_id and return the URL to show it with. extension is
+        lowercase without a dot, e.g. "jpg". Raises an exception if the upload fails."""
+        ...
+
+    def delete(self, url: str) -> None:
+        """Delete a picture upload returned, e.g. after it was replaced. URLs this store
+        didn't make (bundled asset paths, links to other sites) are left alone."""
+        ...
+
+
 class NewsRepository(Protocol):
     """Gym news. Read-only for now; add/edit/delete arrive with the admin system."""
 
@@ -155,3 +169,4 @@ class Repositories:
     users: UserRepository
     news: NewsRepository
     friends: FriendRepository
+    avatars: AvatarStore

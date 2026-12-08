@@ -1,6 +1,8 @@
+import io
 from datetime import UTC, datetime
 
 import pytest
+from PIL import Image
 
 from core.layout import GymLayout
 from core.models import Ascent, AscentStyle, Climb, Section, Subsection, TagColor, User, Wall
@@ -91,3 +93,63 @@ def test_initials():
     assert logic.initials("Daniel Woods") == "DW"
     assert logic.initials("cher") == "C"
     assert logic.initials("") == "?"
+
+
+def photo(size=(40, 20), orientation=None, fmt="JPEG", mode="RGB") -> bytes:
+    """A small picture: red on the left half, blue on the right, optionally with an EXIF
+    orientation tag like a phone camera writes."""
+    image = Image.new(mode, size, "red" if mode == "RGB" else (255, 0, 0, 128))
+    image.paste("blue" if mode == "RGB" else (0, 0, 255, 128), (size[0] // 2, 0, *size))
+    exif = Image.Exif()
+    if orientation:
+        exif[0x0112] = orientation
+    out = io.BytesIO()
+    image.save(out, fmt, exif=exif) if fmt == "JPEG" else image.save(out, fmt)
+    return out.getvalue()
+
+
+def opened(data: bytes) -> Image.Image:
+    return Image.open(io.BytesIO(data))
+
+
+def test_prepare_picture_turns_a_photo_upright_using_its_exif_tag():
+    # Orientation 3: stored upside down. Upright, blue is on the left.
+    data, extension = logic.prepare_picture("IMG_1.JPG", photo(orientation=3))
+    image = opened(data)
+    assert extension == "jpg" and image.format == "JPEG"
+    assert image.getpixel((2, 10))[2] > 200  # blue
+    assert image.getexif().get(0x0112) is None  # the tag is gone, so nothing turns it again
+
+
+def test_prepare_picture_swaps_sides_for_a_sideways_photo():
+    # Orientation 6: taken holding the phone upright; stored lying on its side.
+    data, _ = logic.prepare_picture("IMG_2.jpg", photo(size=(40, 20), orientation=6))
+    assert opened(data).size == (20, 40)
+
+
+def test_prepare_picture_shrinks_big_pictures_keeping_their_shape():
+    data, _ = logic.prepare_picture("big.jpg", photo(size=(2000, 1000)))
+    assert opened(data).size == (logic.PICTURE_SIZE, logic.PICTURE_SIZE // 2)
+
+
+def test_prepare_picture_keeps_see_through_pictures_as_png():
+    data, extension = logic.prepare_picture("logo.png", photo(fmt="PNG", mode="RGBA"))
+    assert extension == "png" and opened(data).mode == "RGBA"
+    _, extension = logic.prepare_picture("flat.png", photo(fmt="PNG"))
+    assert extension == "jpg"
+
+
+@pytest.mark.parametrize(
+    ("name", "data", "message"),
+    [
+        ("notes.pdf", b"x", "JPG, PNG"),
+        ("noextension", b"x", "JPG, PNG"),
+        ("me.jpg", None, "Couldn't read"),
+        ("me.jpg", b"", "Couldn't read"),
+        ("me.jpg", b"not a picture", "Couldn't read"),
+        ("me.jpg", b"x" * (logic.MAX_PICTURE_BYTES + 1), "at most 30 MB"),
+    ],
+)
+def test_prepare_picture_rejects_bad_files(name, data, message):
+    with pytest.raises(logic.PictureError, match=message):
+        logic.prepare_picture(name, data)

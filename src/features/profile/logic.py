@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import io
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime
+
+from PIL import Image, ImageOps
 
 from core.layout import GymLayout
 from core.models import Ascent, AscentStyle, Climb, User, new_id
@@ -105,6 +108,45 @@ def edit_profile(user: User, name: str, bio: str) -> User:
     if len(bio) > MAX_BIO_LENGTH:
         raise ProfileError("bio", f"Bio must be at most {MAX_BIO_LENGTH} characters")
     return replace(user, display_name=name, bio=bio)
+
+
+# Profile pictures. Picked files may be full-size phone photos; prepare_picture shrinks
+# them to at most PICTURE_SIZE pixels a side, well under the avatars bucket's 5 MB limit.
+PICTURE_EXTENSIONS = ("jpg", "jpeg", "png", "webp", "gif")
+MAX_PICTURE_BYTES = 30 * 1024 * 1024
+PICTURE_SIZE = 512
+
+
+class PictureError(ValueError):
+    """A picked profile picture was rejected; str(err) is shown to the user."""
+
+
+def prepare_picture(file_name: str, data: bytes | None) -> tuple[bytes, str]:
+    """The picture to upload and its extension: turned upright, shrunk and saved as JPEG,
+    or PNG if it has see-through parts. Raises PictureError if it can't be used.
+
+    Phone cameras store photos as the sensor saw them plus an EXIF tag saying how to turn
+    them; image viewers apply the tag, but the app shows the raw pixels, so apply it here.
+    """
+    extension = file_name.rsplit(".", 1)[-1].lower() if "." in file_name else ""
+    if extension not in PICTURE_EXTENSIONS:
+        raise PictureError("Pick a JPG, PNG, WebP or GIF picture")
+    if not data:
+        raise PictureError("Couldn't read that picture; try another one")
+    if len(data) > MAX_PICTURE_BYTES:
+        raise PictureError(f"Pictures must be at most {MAX_PICTURE_BYTES // (1024 * 1024)} MB")
+    try:
+        with Image.open(io.BytesIO(data)) as picked:
+            image = ImageOps.exif_transpose(picked)  # a copy, upright, without the tag
+    except (OSError, ValueError, Image.DecompressionBombError):
+        raise PictureError("Couldn't read that picture; try another one") from None
+    image.thumbnail((PICTURE_SIZE, PICTURE_SIZE))
+    out = io.BytesIO()
+    if "A" in image.getbands() or "transparency" in image.info:
+        image.save(out, "PNG", optimize=True)
+        return out.getvalue(), "png"
+    image.convert("RGB").save(out, "JPEG", quality=85)
+    return out.getvalue(), "jpg"
 
 
 def initials(name: str) -> str:

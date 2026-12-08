@@ -5,6 +5,7 @@ Data lives only for the lifetime of the process; every launch starts from the se
 
 from __future__ import annotations
 
+import base64
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -174,6 +175,17 @@ class InMemoryFriendRepository:
         if friend_id not in self._friends.get(user_id, []):
             raise KeyError(friend_id)
         self._friends[user_id].remove(friend_id)
+
+
+class InMemoryAvatarStore:
+    """Keeps no files: the "URL" it returns is the picture itself as base64, which Flet
+    images accept as a source. It lasts until the app restarts, like all seed data."""
+
+    def upload(self, user_id: str, data: bytes, extension: str) -> str:
+        return base64.b64encode(data).decode()
+
+    def delete(self, url: str) -> None:
+        pass  # nothing is stored apart from the URL
 
 
 class InMemoryNewsRepository:
@@ -373,4 +385,5 @@ def seed_repositories() -> Repositories:
         users=InMemoryUserRepository(users),
         news=InMemoryNewsRepository(_NEWS),
         friends=InMemoryFriendRepository(),
+        avatars=InMemoryAvatarStore(),
     )
