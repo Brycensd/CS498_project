@@ -10,7 +10,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
-from core.models import Ascent, AscentStyle, Climb, Comment, new_id
+from core.models import Ascent, AscentStyle, Climb, Comment, Role, User, new_id
+from core.ratings import MAX_STARS, MIN_STARS, is_valid_stars, ratings_by_climb, stars_label
 
 # Same labels as the profile feature's log form (features can't import each other).
 STYLE_LABELS: dict[AscentStyle, str] = {
@@ -96,16 +97,19 @@ def climb_subtitle(climb: Climb, path: str) -> str:
 
 
 def climb_details(
-    climb: Climb, location: str, user_grade: str | None = None
+    climb: Climb, location: str, user_grade: str | None = None, rating: str | None = None
 ) -> list[tuple[str, str]]:
     """(label, value) rows for the climb detail screen; the label is shown first.
 
     location is GymLayout.climb_location(climb), e.g. "S-Curve · Back 1". user_grade is
-    user_grade_summary(...), shown right under the setter's grade when given.
+    user_grade_summary(...), shown right under the setter's grade when given; rating is
+    rating_summary(...), shown after it when given.
     """
     grades = [("Grade", climb.grade_label)]
     if user_grade is not None:
         grades.append(("User grade", user_grade))
+    if rating is not None:
+        grades.append(("Rating", rating))
     return [
         *grades,
         ("Tag", f"{climb.tag} ({climb.tag.range_label})"),
@@ -123,10 +127,17 @@ def continues_from(home_wall_name: str) -> str:
 
 
 def new_ascent(
-    user_id: str, climb_id: str, style: AscentStyle, user_grade: int | None, now: datetime
+    user_id: str,
+    climb_id: str,
+    style: AscentStyle,
+    user_grade: int | None,
+    now: datetime,
+    stars: float | None = None,
 ) -> Ascent:
     if user_grade is not None and user_grade not in GRADE_CHOICES:
         raise ValueError(f"Grade must be V{GRADE_CHOICES.start}–V{GRADE_CHOICES.stop - 1}")
+    if stars is not None and not is_valid_stars(stars):
+        raise ValueError(STARS_HINT)
     return Ascent(
         id=new_id(),
         user_id=user_id,
@@ -134,6 +145,7 @@ def new_ascent(
         style=style,
         climbed_at=now,
         user_grade=user_grade,
+        stars=stars,
     )
 
 
@@ -160,6 +172,30 @@ def user_grade_summary(ascents: Iterable[Ascent]) -> str:
     return f"V{shown} avg · {len(grades)} {noun}"
 
 
+STARS_HINT = f"A number from {MIN_STARS:g} to {MAX_STARS:g}, e.g. 4.5"
+
+
+def parse_stars(text: str) -> float | None:
+    """The rating typed into the log form: None when left empty, else 1.0–5.0 with at most
+    one decimal. Raises ValueError with STARS_HINT for anything else."""
+    text = text.strip().replace(",", ".")  # some phone keyboards type a decimal comma
+    if not text:
+        return None
+    try:
+        stars = float(text)
+    except ValueError:
+        raise ValueError(STARS_HINT) from None
+    if not is_valid_stars(stars):
+        raise ValueError(STARS_HINT)
+    return stars
+
+
+def rating_summary(climb_id: str, ascents: Iterable[Ascent]) -> str:
+    """The "Rating" row, e.g. "★ 4.3 avg · 3 climbers", or "Not rated yet"."""
+    rating = ratings_by_climb(ascents).get(climb_id)
+    return rating.summary if rating is not None else "Not rated yet"
+
+
 def logged_label(my_ascents: list[Ascent]) -> str:
     """Under the log form, e.g. "You've logged this 2 times"."""
     if not my_ascents:
@@ -184,5 +220,31 @@ def new_comment(user_id: str, climb_id: str, text: str, now: datetime) -> Commen
 
 def comment_meta(author: str, created_at: datetime) -> str:
     """Line under a comment, e.g. "Daniel Woods · Dec 7"."""
+    return f"{author} · {_day(created_at)}"
+
+
+def ascent_meta(ascent: Ascent) -> str:
+    """Line under a climber's name in the climb's logs, e.g. "Flash · V5 · ★ 4.5 · Dec 7".
+
+    The grade and stars are left out when the climber didn't give them.
+    """
+    parts = [STYLE_LABELS[ascent.style]]
+    if ascent.user_grade is not None:
+        parts.append(f"V{ascent.user_grade}")
+    if ascent.stars is not None:
+        parts.append(stars_label(ascent.stars))
+    parts.append(_day(ascent.climbed_at))
+    return " · ".join(parts)
+
+
+def _day(when: datetime) -> str:
     # Day of month added separately because "%-d" (no leading zero) doesn't work on Windows.
-    return f"{author} · {created_at:%b} {created_at.day}"
+    return f"{when:%b} {when.day}"
+
+
+def can_delete(user: User | None, author_id: str) -> bool:
+    """Whether user may delete a comment or log written by author_id: their own, or
+    anyone's if they are staff. Guests never may. Matches the database's delete policies."""
+    if user is None:
+        return False
+    return user.id == author_id or user.role.at_least(Role.EMPLOYEE)

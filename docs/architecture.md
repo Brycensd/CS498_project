@@ -18,6 +18,7 @@ src/
                           that say where a climb is ("S-Curve to The Point · Back 1")
     tag_colors.py         TAG_COLORS (on-screen color per difficulty tag), climber_tag
                           (a climber's color: their hardest send's tag) and tag_ring
+    ratings.py            star ratings: each climber's latest stars, averaged per climb
     repositories.py       repository interfaces (Protocols) + Repositories bundle
     memory_repo.py        in-memory implementation, seeded with the three walls and
                           their sections, placeholder climbs, a demo user, their sends
@@ -36,9 +37,12 @@ src/
     home/                 profile summary (name, picture, hardest send) and gym news
     sections/             wall picker -> section cards -> section screen (photo,
                           subsection picker, climbs) -> climb screen (details with the
-                          average user grade, log with your own grade, comments; guests
-                          get a Sign in button); zoomable photos
-    search_sort/          search every climb, sort, jump to its section
+                          average user grade and rating, log with your own grade and
+                          stars, everyone's logs, comments; delete your own logs and
+                          comments, or anyone's as staff; guests get a Sign in button);
+                          zoomable photos
+    search_sort/          search every climb, sort (including top rated), jump to its
+                          section
     profile/              your profile: edit name and bio, log climbs, hardest send, send
                           history (no tab; opened from home via ProfileRequested)
 tests/
@@ -180,5 +184,6 @@ app.
 3. **Tab bar on detail screens** - currently hidden (full-screen detail). Keep?
 4. **Data backend** - Supabase (schema in `supabase/migrations/`). Writes need a signed-in
    account: your own ascents, comments and profile, and climbs only as an employee or admin.
+   Employees and admins can also delete anyone's ascents and comments.
    `flet build` packages `src/.env`, so an APK talks to whichever project that file names.
 5. **Python version** - the team should all use the same local version (3.12 recommended).

@@ -88,8 +88,9 @@ accounts are members. Without signing in you are a guest and can only browse.
   the app remembers you until you sign out from your profile.
 
 The database only lets you write as yourself (your ascents, comments and profile), and
-only employees and admins can add or archive climbs; see
-`supabase/migrations/20261205000000_accounts.sql` and `20261206000000_staff_climb_writes.sql`. The seeded climbers (Daniel Woods and
+only employees and admins can add or archive climbs or delete other people's ascents and
+comments; see `supabase/migrations/20261205000000_accounts.sql`,
+`20261206000000_staff_climb_writes.sql` and `20261210000000_moderation_and_ratings.sql`. The seeded climbers (Daniel Woods and
 the others) have no accounts; they stay as sample data for the leaderboard.
 
 ## Test and lint

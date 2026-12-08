@@ -238,3 +238,20 @@ def test_update_section_photo_and_subsection_name():
         repo.update_section(replace(section, id="missing"))
     with pytest.raises(KeyError):
         repo.update_subsection(replace(sub, id="missing"))
+
+
+def test_delete_ascents_and_comments_by_id():
+    repos = seed_repositories()
+    when = datetime(2026, 12, 8, tzinfo=UTC)
+    repos.comments.add(Comment("k1", "b1c1", DEMO_USER_ID, "nice", when))
+    first = repos.ascents.list_all()[0]
+
+    repos.ascents.delete(first.id)
+    repos.comments.delete("k1")
+
+    assert first not in repos.ascents.list_all()
+    assert repos.comments.list_for_climb("b1c1") == []
+    with pytest.raises(KeyError):
+        repos.ascents.delete(first.id)
+    with pytest.raises(KeyError):
+        repos.comments.delete("k1")

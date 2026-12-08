@@ -92,12 +92,22 @@ class AscentRepository(Protocol):
 
     def list_for_climb(self, climb_id: str) -> list[Ascent]: ...
 
+    def delete(self, ascent_id: str) -> None:
+        """Remove one ascent. Raises KeyError for an unknown id, or on Supabase when the
+        signed-in user may not delete it (only its climber and staff may)."""
+        ...
+
 
 class CommentRepository(Protocol):
     def add(self, comment: Comment) -> None: ...
 
     def list_for_climb(self, climb_id: str) -> list[Comment]:
         """Comments oldest first."""
+        ...
+
+    def delete(self, comment_id: str) -> None:
+        """Remove one comment. Raises KeyError for an unknown id, or on Supabase when the
+        signed-in user may not delete it (only its author and staff may)."""
         ...
 
 

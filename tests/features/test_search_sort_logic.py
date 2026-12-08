@@ -1,5 +1,6 @@
 from core.layout import GymLayout
 from core.models import Climb, Section, Subsection, TagColor, Wall
+from core.ratings import Rating
 from features.search_sort.logic import (
     SORT_LABELS,
     SortOrder,
@@ -82,7 +83,23 @@ def test_result_subtitle():
 def test_climb_details_rows():
     assert climb_details(CLIMBS[0], "Cave · Back 2") == [
         ("Grade", "V4"),
+        ("Rating", "Not rated yet"),
         ("Tag", "Blue (V3–V5)"),
         ("Hold color", "Red"),
         ("Location", "Cave · Back 2"),
     ]
+
+
+def test_top_rated_puts_the_best_average_first_and_unrated_climbs_last():
+    ratings = {"a": Rating(4.0, 1), "b": Rating(4.0, 3), "d": Rating(4.5, 2)}
+    result = search_climbs(CLIMBS, "", SortOrder.TOP_RATED, LAYOUT, ratings)
+    # d has the best average; b beats a on number of ratings; c is unrated.
+    assert ids(result) == ["d", "b", "a", "c"]
+
+
+def test_result_subtitle_shows_the_rating_when_there_is_one():
+    assert result_subtitle(CLIMBS[0], "Cave · Back 2") == "Blue tag · V4 · Cave · Back 2"
+    assert (
+        result_subtitle(CLIMBS[0], "Cave · Back 2", Rating(4.25, 4))
+        == "Blue tag · V4 · ★ 4.2 · Cave · Back 2"
+    )

@@ -102,6 +102,8 @@ def _to_ascent(row: Row) -> Ascent:
         style=AscentStyle(row["style"]),
         climbed_at=datetime.fromisoformat(row["climbed_at"]),
         user_grade=row.get("user_grade"),
+        # numeric comes back as a JSON number, an int for whole values (4 rather than 4.0).
+        stars=None if row.get("stars") is None else float(row["stars"]),
     )
 
 
@@ -113,6 +115,7 @@ def _from_ascent(ascent: Ascent) -> Row:
         "style": ascent.style.value,
         "climbed_at": ascent.climbed_at.isoformat(),
         "user_grade": ascent.user_grade,
+        "stars": ascent.stars,
     }
 
 
@@ -323,6 +326,9 @@ class SupabaseAscentRepository:
         )
         return [_to_ascent(r) for r in rows]
 
+    def delete(self, ascent_id: str) -> None:
+        _delete_row(self._client, "ascents", ascent_id)
+
 
 class SupabaseCommentRepository:
     def __init__(self, client: Client) -> None:
@@ -341,6 +347,16 @@ class SupabaseCommentRepository:
             .data
         )
         return [_to_comment(r) for r in rows]
+
+    def delete(self, comment_id: str) -> None:
+        _delete_row(self._client, "comments", comment_id)
+
+
+def _delete_row(client: Client, table: str, row_id: str) -> None:
+    """Delete one row by id. Row-level security hides rows the user may not delete, so
+    nothing deleted means either an unknown id or no permission."""
+    if not client.table(table).delete().eq("id", row_id).execute().data:
+        raise KeyError(row_id)
 
 
 class SupabaseUserRepository:

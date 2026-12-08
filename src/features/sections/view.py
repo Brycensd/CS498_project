@@ -1,6 +1,6 @@
 """Walls tab (Front | Middle | Back with section cards), section screen (photo, subsection
-picker, filterable climbs), climb screen (details, log with your own grade, comments) and a
-full-screen zoomable photo."""
+picker, filterable climbs), climb screen (details, log with your own grade and stars, everyone's
+logs, comments) and a full-screen zoomable photo."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import flet as ft
 from core.context import AppContext
 from core.events import CurrentUserChanged, ProfileUpdated, SectionRequested, SignInRequested
 from core.layout import GymLayout
-from core.models import AscentStyle, Climb, Section, TagColor, Wall
+from core.models import Ascent, AscentStyle, Climb, Comment, Section, TagColor, Wall
 
 from . import logic
 
@@ -65,8 +65,10 @@ def open_climb(ctx: AppContext, climb: Climb, layout: GymLayout) -> ClimbScreen:
 
 
 class ClimbScreen:
-    """One climb: its details (with the average user grade), a log form with an optional
-    grade of your own, and comments. Guests see a Sign in button instead of the forms."""
+    """One climb: its details (with the average user grade and rating), a log form with an
+    optional grade and stars of your own, everyone's logs, and comments. Guests see a Sign in
+    button instead of the forms. Climbers can delete their own logs and comments; staff can
+    delete anyone's."""
 
     def __init__(self, ctx: AppContext, climb: Climb, layout: GymLayout) -> None:
         self._ctx = ctx
@@ -98,6 +100,13 @@ class ClimbScreen:
             options=[ft.DropdownOption(key=NO_GRADE, text="No grade")]
             + [ft.DropdownOption(key=str(g), text=f"V{g}") for g in logic.GRADE_CHOICES],
         )
+        self.stars_field = ft.TextField(
+            label="Your rating (optional)",
+            hint_text="1 to 5, e.g. 4.5",
+            prefix_icon=ft.Icons.STAR_OUTLINE,
+            keyboard_type=ft.KeyboardType.NUMBER,
+            expand=True,
+        )
         self.logged_text = ft.Text(color=ft.Colors.ON_SURFACE_VARIANT, expand=True)
         self.log_button = ft.Button(
             "Log climb", icon=ft.Icons.ADD, on_click=lambda _e: self.log_climb()
@@ -106,6 +115,7 @@ class ClimbScreen:
             controls=[
                 heading("Log this climb"),
                 ft.Row([self.style_dropdown, self.grade_dropdown]),
+                ft.Row([self.stars_field]),
                 ft.Row(
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
                     controls=[self.logged_text, self.log_button],
@@ -118,7 +128,7 @@ class ClimbScreen:
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
             controls=[
                 ft.Text(
-                    "Sign in to log this climb, give your grade and comment.",
+                    "Sign in to log this climb, grade and rate it, and comment.",
                     text_align=ft.TextAlign.CENTER,
                 ),
                 # Opened by the account feature, which subscribes to SignInRequested.
@@ -126,6 +136,7 @@ class ClimbScreen:
             ],
         )
 
+        self.ascent_list = ft.Column(spacing=0)
         self.comment_list = ft.Column(spacing=0)
         self.comment_field = ft.TextField(
             label="Add a comment",
@@ -158,6 +169,8 @@ class ClimbScreen:
                         controls=[
                             self.log_form,
                             self.sign_in_prompt,
+                            heading("Logs"),
+                            self.ascent_list,
                             heading("Comments"),
                             self.comment_list,
                             self.comment_form,
@@ -174,10 +187,11 @@ class ClimbScreen:
         ctx = self._ctx
         ascents = ctx.repos.ascents.list_for_climb(self.climb.id)
         summary = logic.user_grade_summary(ascents)
+        rating = logic.rating_summary(self.climb.id, ascents)
         # Label first, value after it on the same line: "Grade      V5".
         self.details.controls = [
             ft.ListTile(title=ft.Text(label), trailing=ft.Text(value, size=16))
-            for label, value in logic.climb_details(self.climb, self._location, summary)
+            for label, value in logic.climb_details(self.climb, self._location, summary, rating)
         ]
 
         user = ctx.current_user
@@ -189,17 +203,39 @@ class ClimbScreen:
             self.logged_text.value = logic.logged_label(mine)
 
         comments = ctx.repos.comments.list_for_climb(self.climb.id)
-        names = {u.id: u.display_name for u in ctx.repos.users.list_users()} if comments else {}
+        names = (
+            {u.id: u.display_name for u in ctx.repos.users.list_users()}
+            if comments or ascents
+            else {}
+        )
+        self.ascent_list.controls = [
+            ft.ListTile(
+                title=ft.Text(names.get(a.user_id, "Former climber")),
+                subtitle=ft.Text(logic.ascent_meta(a)),
+                trailing=self._delete_button(a.user_id, lambda a=a: self.delete_ascent(a)),
+                content_padding=ft.Padding.symmetric(horizontal=0),
+            )
+            for a in sorted(ascents, key=lambda a: a.climbed_at, reverse=True)
+        ] or [ft.Text("Nobody has logged this climb yet", color=ft.Colors.ON_SURFACE_VARIANT)]
         self.comment_list.controls = [
             ft.ListTile(
                 title=ft.Text(c.text),
                 subtitle=ft.Text(
                     logic.comment_meta(names.get(c.user_id, "Former climber"), c.created_at)
                 ),
+                trailing=self._delete_button(c.user_id, lambda c=c: self.delete_comment(c)),
                 content_padding=ft.Padding.symmetric(horizontal=0),
             )
             for c in comments
         ] or [ft.Text("No comments yet", color=ft.Colors.ON_SURFACE_VARIANT)]
+
+    def _delete_button(self, author_id: str, on_click) -> ft.Control | None:
+        """A delete icon for a log or comment the current user may delete, else None."""
+        if not logic.can_delete(self._ctx.current_user, author_id):
+            return None
+        return ft.IconButton(
+            icon=ft.Icons.DELETE_OUTLINE, tooltip="Delete", on_click=lambda _e: on_click()
+        )
 
     def sign_in(self) -> None:
         self._ctx.events.publish(SignInRequested())
@@ -210,15 +246,23 @@ class ClimbScreen:
             self.sign_in()
             return
         grade = self.grade_dropdown.value
+        try:
+            stars = logic.parse_stars(self.stars_field.value or "")
+        except ValueError as err:
+            self.stars_field.error = str(err)
+            return
         ascent = logic.new_ascent(
             user.id,
             self.climb.id,
             AscentStyle(self.style_dropdown.value or AscentStyle.SEND),
             None if grade in (None, NO_GRADE) else int(grade),
             datetime.now(UTC),
+            stars,
         )
         self._ctx.repos.ascents.add(ascent)
         self.grade_dropdown.value = NO_GRADE
+        self.stars_field.value = ""
+        self.stars_field.error = None
         self.refresh()
         # The home header and profile show sends, so let them redraw.
         self._ctx.events.publish(ProfileUpdated(user.id))
@@ -241,6 +285,41 @@ class ClimbScreen:
         self.comment_field.error = None
         self.refresh()
         self._ctx.show_message("Comment posted")
+
+    def delete_ascent(self, ascent: Ascent) -> ft.AlertDialog:
+        def delete() -> None:
+            if not self._delete(self._ctx.repos.ascents.delete, ascent.id, "Log deleted"):
+                return
+            # The home header and profile show sends, so let them redraw.
+            self._ctx.events.publish(ProfileUpdated(ascent.user_id))
+
+        return self._ctx.confirm(
+            "Delete this log?",
+            "It will be removed from this climb and the leaderboard.",
+            "Delete",
+            delete,
+        )
+
+    def delete_comment(self, comment: Comment) -> ft.AlertDialog:
+        return self._ctx.confirm(
+            "Delete this comment?",
+            "Nobody will see it again.",
+            "Delete",
+            lambda: self._delete(self._ctx.repos.comments.delete, comment.id, "Comment deleted"),
+        )
+
+    def _delete(self, delete, row_id: str, done: str) -> bool:
+        """Delete a log or comment and redraw. False if it was already gone or the database
+        refused (e.g. the user's role changed since the screen was drawn)."""
+        try:
+            delete(row_id)
+        except KeyError:
+            self.refresh()
+            self._ctx.show_message("Couldn't delete it; it may already be gone")
+            return False
+        self.refresh()
+        self._ctx.show_message(done)
+        return True
 
 
 def heading(text: str) -> ft.Control:

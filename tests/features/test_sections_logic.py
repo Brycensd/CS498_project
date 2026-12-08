@@ -2,14 +2,16 @@ from datetime import UTC, datetime
 
 import pytest
 
-from core.models import Ascent, AscentStyle, Climb, TagColor
+from core.models import Ascent, AscentStyle, Climb, Role, TagColor, User
 from features.sections.logic import (
     MAX_COMMENT_LENGTH,
     SORT_LABELS,
     ClimbFilter,
     CommentError,
     SortOrder,
+    ascent_meta,
     available_hold_colors,
+    can_delete,
     climb_details,
     climb_subtitle,
     comment_meta,
@@ -19,6 +21,8 @@ from features.sections.logic import (
     logged_label,
     new_ascent,
     new_comment,
+    parse_stars,
+    rating_summary,
     section_summary,
     sort_climbs,
     user_grade_summary,
@@ -185,3 +189,56 @@ def test_climb_details():
 
 def test_continues_from():
     assert continues_from("Middle Wall") == "Continues from the Middle Wall"
+
+
+def test_new_ascent_keeps_stars_and_rejects_bad_ones():
+    now = datetime(2026, 12, 8, tzinfo=UTC)
+    assert new_ascent("u", "c", AscentStyle.SEND, None, now, stars=4.5).stars == 4.5
+    for bad in (0.9, 5.1, 4.25):
+        with pytest.raises(ValueError):
+            new_ascent("u", "c", AscentStyle.SEND, None, now, stars=bad)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [("", None), ("  ", None), ("4", 4.0), (" 4.5 ", 4.5), ("3,7", 3.7), ("1", 1.0), ("5.0", 5.0)],
+)
+def test_parse_stars(text, expected):
+    assert parse_stars(text) == expected
+
+
+@pytest.mark.parametrize("text", ["0.9", "5.1", "4.25", "four", "-3", "nan"])
+def test_parse_stars_rejects_anything_else(text):
+    with pytest.raises(ValueError, match="1 to 5"):
+        parse_stars(text)
+
+
+def test_rating_summary():
+    when = datetime(2026, 12, 8, tzinfo=UTC)
+    rated = Ascent("a1", "u", "c", AscentStyle.SEND, when, stars=4)
+    assert rating_summary("c", [rated]) == "★ 4 avg · 1 climber"
+    assert rating_summary("other", [rated]) == "Not rated yet"
+
+
+def test_ascent_meta_leaves_out_what_the_climber_did_not_give():
+    when = datetime(2026, 12, 7, 18, tzinfo=UTC)
+    full = Ascent("a1", "u", "c", AscentStyle.FLASH, when, user_grade=5, stars=4.5)
+    assert ascent_meta(full) == "Flash · V5 · ★ 4.5 · Dec 7"
+    assert ascent_meta(Ascent("a2", "u", "c", AscentStyle.SEND, when)) == "Send · Dec 7"
+
+
+@pytest.mark.parametrize(
+    ("role", "author", "allowed"),
+    [
+        (Role.MEMBER, "me", True),
+        (Role.MEMBER, "someone", False),
+        (Role.EMPLOYEE, "someone", True),
+        (Role.ADMIN, "someone", True),
+    ],
+)
+def test_can_delete_own_or_as_staff(role, author, allowed):
+    assert can_delete(User("me", "Me", role=role), author) is allowed
+
+
+def test_guests_can_delete_nothing():
+    assert not can_delete(None, "anyone")
