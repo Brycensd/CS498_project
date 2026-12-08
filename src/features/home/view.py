@@ -13,6 +13,7 @@ from core.events import (
     SignInRequested,
 )
 from core.models import NewsPost, TagColor, User
+from core.rankings import leaders
 from core.tag_colors import TAG_COLORS, climber_tag, tag_ring
 
 from . import logic
@@ -55,12 +56,15 @@ def profile_header(ctx: AppContext, user: User) -> ft.Column:
     ascents = ctx.repos.ascents.list_for_user(user.id)
     best = logic.hardest_send(ascents, climbs)
     tag = climber_tag(climbs[a.climb_id] for a in ascents if a.climb_id in climbs)
+    is_leader = user.id in leaders(
+        ctx.repos.users.list_users(), ctx.repos.ascents.list_all(), climbs.get
+    )
     return ft.Column(
         horizontal_alignment=ft.CrossAxisAlignment.CENTER,
         spacing=12,
         controls=[
             ft.Text(user.display_name, theme_style=ft.TextThemeStyle.HEADLINE_SMALL),
-            avatar(user, tag),
+            avatar(user, tag, leader=is_leader),
             ft.Column(
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 spacing=0,
@@ -118,10 +122,11 @@ def guest_header(ctx: AppContext) -> ft.Column:
     )
 
 
-def avatar(user: User, tag: TagColor | None = None) -> ft.Container:
-    """The profile picture in a ring of the climber's color (climber_tag); no ring before
-    their first send. The initials behind the picture, which show when there is no picture
-    or it fails to load, sit on that color too."""
+def avatar(user: User, tag: TagColor | None = None, leader: bool = False) -> ft.Container:
+    """The profile picture in a ring of the climber's color (climber_tag); no ring before their
+    first send. The #1 on the leaderboard (leader) gets the image ring around it. The initials
+    behind the picture, which show when there is no picture or it fails to load, sit on that
+    color too."""
     fill, text = TAG_COLORS[tag] if tag is not None else (None, None)
     circle = ft.CircleAvatar(
         radius=AVATAR_RADIUS,
@@ -130,7 +135,7 @@ def avatar(user: User, tag: TagColor | None = None) -> ft.Container:
         color=text,
         content=ft.Text(logic.initials(user.display_name), size=AVATAR_RADIUS * 0.6),
     )
-    return tag_ring(circle, tag)
+    return tag_ring(circle, tag, leader=leader)
 
 
 def news_card(post: NewsPost) -> ft.Control:

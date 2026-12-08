@@ -10,7 +10,7 @@ from PIL import Image
 from core.events import ProfileRequested, ProfileUpdated
 from core.memory_repo import DEMO_USER_ID
 from core.models import User
-from core.tag_colors import TAG_COLORS
+from core.tag_colors import LEADER_RING_IMAGE, TAG_COLORS
 from features.profile import logic, view
 
 
@@ -54,7 +54,10 @@ def test_grade_badges_use_the_climbs_tag_color(ctx):
 
 
 def test_avatar_wears_the_color_of_the_hardest_send(ctx):
-    ring = my_screen(ctx).header.controls[0]
+    leader_ring = my_screen(ctx).header.controls[0]
+    # The demo user is #1 on the seeded leaderboard: the image ring goes around the rest.
+    assert leader_ring.image.src == LEADER_RING_IMAGE
+    ring = leader_ring.content
     # The demo user's hardest sends are Pink-tag V8s.
     assert ring.bgcolor == ft.Colors.PINK
     circle = ring.content
@@ -273,3 +276,8 @@ def test_change_picture_uploads_what_the_picker_returns(ctx, monkeypatch):
     asyncio.run(screen.change_picture())
 
     assert [u[2] for u in store.uploads] == ["jpg"]  # no see-through parts, so JPEG
+
+
+def test_someone_elses_profile_has_the_image_ring_only_if_they_lead(ctx):
+    maya = view.ProfileScreen(ctx, ctx.repos.users.get("maya"))
+    assert maya.header.controls[0].image is None

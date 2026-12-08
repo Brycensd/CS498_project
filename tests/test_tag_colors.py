@@ -1,7 +1,9 @@
+from pathlib import Path
+
 import flet as ft
 
 from core.models import Climb, TagColor
-from core.tag_colors import TAG_COLORS, climber_tag, tag_ring
+from core.tag_colors import LEADER_RING_IMAGE, TAG_COLORS, climber_tag, tag_ring
 
 
 def climb(grade: int, tag: TagColor) -> Climb:
@@ -29,3 +31,16 @@ def test_tag_ring_wraps_in_the_tag_color_or_adds_nothing():
 
     plain = tag_ring(inner, None)
     assert plain.content is inner and plain.bgcolor is None and plain.padding is None
+
+
+def test_leader_ring_goes_around_the_tag_ring_and_shows_the_image():
+    inner = ft.Text("DW")
+    outer = tag_ring(inner, TagColor.PINK, leader=True)
+    assert outer.image.src == LEADER_RING_IMAGE and outer.shape == ft.BoxShape.CIRCLE
+    assert outer.content.bgcolor == ft.Colors.PINK and outer.content.content is inner
+    assert tag_ring(inner, None, leader=True).image.src == LEADER_RING_IMAGE
+
+
+def test_the_ring_image_is_in_the_assets():
+    assets = Path(__file__).resolve().parents[1] / "src" / "assets"
+    assert (assets / LEADER_RING_IMAGE).is_file()

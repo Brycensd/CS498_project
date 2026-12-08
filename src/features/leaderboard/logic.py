@@ -1,17 +1,16 @@
-"""Ranking climbers by their hardest grade. No flet imports.
+"""Leaderboard tiers: climbers grouped by the hardest grade they have sent. No flet imports.
 
-Modeled on climbing-history.org's "Strongest boulderers" list: climbers are grouped into
-tiers by the hardest grade they have sent, and within a tier ranked by how many distinct
-climbs they have sent at that grade. Remaining ties are settled alphabetically by name.
+The ranking itself (hardest grade, then climbs sent at it, then name) is core.rankings,
+which the #1 ring on home and profile avatars uses too.
 """
 
 from __future__ import annotations
 
-from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from core.models import Ascent, Climb, User
+from core.rankings import standings
 
 
 @dataclass(frozen=True)
@@ -56,36 +55,15 @@ def build_leaderboard(
     ascents: Iterable[Ascent],
     get_climb: Callable[[str], Climb | None],
 ) -> list[Tier]:
-    """Tiers from hardest to easiest. Climbers without ascents are left out.
-
-    Every ascent style counts as a send. Repeats of the same climb count once, and
-    ascents of climbs that no longer exist are ignored.
-    """
-    sent: dict[str, dict[str, Climb]] = defaultdict(dict)  # user id -> climb id -> climb
-    for ascent in ascents:
-        climb = get_climb(ascent.climb_id)
-        if climb is not None:
-            sent[ascent.user_id][climb.id] = climb
-
-    rows: list[tuple[User, int, tuple[Climb, ...]]] = []
-    for user in users:
-        climbs = sent.get(user.id)
-        if not climbs:
-            continue
-        max_grade = max(c.grade for c in climbs.values())
-        top = sorted((c for c in climbs.values() if c.grade == max_grade), key=lambda c: c.id)
-        rows.append((user, max_grade, tuple(top)))
-
-    # Hardest grade first, then most climbs at it, then name (id keeps the order stable).
-    rows.sort(key=lambda r: (-r[1], -len(r[2]), r[0].display_name.casefold(), r[0].id))
-
+    """Tiers from hardest to easiest, ranked by core.rankings. Climbers without ascents are
+    left out; every ascent style counts as a send and repeats of a climb count once."""
     tiers: list[Tier] = []
     current: list[Entry] = []
-    for rank, (user, max_grade, top) in enumerate(rows, start=1):
-        if current and current[0].max_grade != max_grade:
+    for rank, row in enumerate(standings(users, ascents, get_climb), start=1):
+        if current and current[0].max_grade != row.max_grade:
             tiers.append(Tier(current[0].max_grade, tuple(current)))
             current = []
-        current.append(Entry(rank, user, max_grade, top))
+        current.append(Entry(rank, row.user, row.max_grade, row.top_climbs))
     if current:
         tiers.append(Tier(current[0].max_grade, tuple(current)))
     return tiers
