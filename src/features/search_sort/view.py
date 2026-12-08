@@ -83,7 +83,7 @@ class SearchScreen:
     def _open_climb(self, climb: Climb) -> None:
         # Features can't import each other, so this can't reuse the sections detail screen.
         rows = [
-            ft.ListTile(title=ft.Text(label), trailing=ft.Text(value, size=16))
+            detail_row(label, value)
             for label, value in logic.climb_details(
                 climb, self.layout.climb_location(climb), self.ratings.get(climb.id)
             )
@@ -102,3 +102,19 @@ class SearchScreen:
             climb.title,
             ft.Column(expand=True, scroll=ft.ScrollMode.AUTO, controls=[*rows, view_section]),
         )
+
+
+def detail_row(label: str, value: str) -> ft.ListTile:
+    """A "Label      value" row. The value takes the space the label leaves and wraps,
+    right-aligned; in ListTile.trailing a long value (e.g. a climb crossing three
+    subsections) would squeeze the label to one letter per line."""
+    return ft.ListTile(
+        title=ft.Row(
+            spacing=16,
+            vertical_alignment=ft.CrossAxisAlignment.START,
+            controls=[
+                ft.Text(label),
+                ft.Text(value, size=16, text_align=ft.TextAlign.RIGHT, expand=True),
+            ],
+        )
+    )
